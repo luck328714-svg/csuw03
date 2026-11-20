@@ -61,9 +61,9 @@ def get_tool_page(request: Request, db: Session = Depends(get_db)):
     all_tools = get_registered_tools()
 
     return templates.TemplateResponse(
-        "tool_units.html",
-        {
-            "request": request,
+        request=request,
+        name="tool_units.html",
+        context={
             "user": user,
             "meta": meta,
             "records": records,

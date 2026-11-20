@@ -63,9 +63,9 @@ def get_tool_page(request: Request, db: Session = Depends(get_db)):
     all_tools = get_registered_tools()
 
     return templates.TemplateResponse(
-        "tool_icp_ms.html", 
-        {
-            "request": request,
+        request=request,
+        name="tool_icp_ms.html", 
+        context={
             "user": user,
             "meta": meta,
             "records": records,

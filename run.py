@@ -56,9 +56,9 @@ def index_dashboard(request: Request, db: Session = Depends(get_db)):
     recent_records = db.query(ToolRecord).order_by(ToolRecord.created_at.desc()).limit(15).all()
 
     return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request,
+        request=request,
+        name="index.html",
+        context={
             "tools": tools,
             "all_tools": tools,
             "recent_records": recent_records
@@ -75,9 +75,9 @@ def view_spec(request: Request, db: Session = Depends(get_db)):
             content = f.read()
 
     return templates.TemplateResponse(
-        "base.html",
-        {
-            "request": request,
+        request=request,
+        name="base.html",
+        context={
             "all_tools": get_registered_tools(),
             "custom_content": f"<div class='bg-white p-8 rounded-xl border border-slate-200 shadow-sm prose max-w-none text-xs font-mono whitespace-pre-wrap'>{content}</div>"
         }

@@ -20,7 +20,7 @@ def login_page(request: Request, db: Session = Depends(get_db)):
     user = get_current_user_from_request(request, db)
     if user:
         return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
-    return templates.TemplateResponse("login.html", {"request": request, "error": None})
+    return templates.TemplateResponse(request=request, name="login.html", context={"error": None})
 
 @router.post("/login", response_class=HTMLResponse)
 def handle_login(
@@ -33,8 +33,9 @@ def handle_login(
     user = authenticate_user(db, username=username, password=password)
     if not user:
         return templates.TemplateResponse(
-            "login.html",
-            {"request": request, "error": "帳號或密碼錯誤，請重新輸入"},
+            request=request,
+            name="login.html",
+            context={"error": "帳號或密碼錯誤，請重新輸入"},
             status_code=status.HTTP_400_BAD_REQUEST
         )
     
@@ -47,7 +48,7 @@ def register_page(request: Request, db: Session = Depends(get_db)):
     user = get_current_user_from_request(request, db)
     if user:
         return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
-    return templates.TemplateResponse("register.html", {"request": request, "error": None})
+    return templates.TemplateResponse(request=request, name="register.html", context={"error": None})
 
 @router.post("/register", response_class=HTMLResponse)
 def handle_register(
@@ -62,17 +63,17 @@ def handle_register(
     full_name = full_name.strip()
     
     if len(username) < 3:
-        return templates.TemplateResponse("register.html", {"request": request, "error": "帳號長度至少需 3 個字元"})
+        return templates.TemplateResponse(request=request, name="register.html", context={"error": "帳號長度至少需 3 個字元"})
     if not full_name:
-        return templates.TemplateResponse("register.html", {"request": request, "error": "請填寫同仁姓名"})
+        return templates.TemplateResponse(request=request, name="register.html", context={"error": "請填寫同仁姓名"})
     if len(password) < 4:
-        return templates.TemplateResponse("register.html", {"request": request, "error": "密碼長度至少需 4 個字元"})
+        return templates.TemplateResponse(request=request, name="register.html", context={"error": "密碼長度至少需 4 個字元"})
     if password != confirm_password:
-        return templates.TemplateResponse("register.html", {"request": request, "error": "兩次輸入的密碼不一致"})
+        return templates.TemplateResponse(request=request, name="register.html", context={"error": "兩次輸入的密碼不一致"})
 
     existing_user = db.query(User).filter(User.username == username).first()
     if existing_user:
-        return templates.TemplateResponse("register.html", {"request": request, "error": "此帳號已被註冊，請直接登入或使用其他帳號"})
+        return templates.TemplateResponse(request=request, name="register.html", context={"error": "此帳號已被註冊，請直接登入或使用其他帳號"})
 
     new_user = User(
         username=username,
