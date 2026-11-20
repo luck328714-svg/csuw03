@@ -1,0 +1,562 @@
+{% extends "base.html" %}
+
+{% block title %}多批次結果彙整 - 我的實驗室工具箱{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 頂部麵包屑與工具抬頭 -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-200 gap-4">
+        <div>
+            <div class="flex items-center space-x-2 text-xs text-slate-600 mb-1">
+                <a href="/" class="hover:text-indigo-600">首頁</a>
+                <span>/</span>
+                <span class="text-indigo-600 font-medium">品質管制與彙整</span>
+                <span>/</span>
+                <span class="text-slate-700 font-medium">多批次結果彙整</span>
+            </div>
+            <h1 class="text-2xl font-bold text-slate-900 flex items-center space-x-2.5">
+                <span class="text-indigo-600"><i class="bi bi-layers-half"></i></span>
+                <span>多批次結果彙整機</span>
+                <span class="text-xs bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-200">v1.0.0</span>
+            </h1>
+            <p class="text-xs text-slate-600 mt-1">跨週次農藥殘留批次資料智慧整合、欄位大小寫自動對齊、示範容許量合規性檢驗與雙工作表報表匯出</p>
+        </div>
+
+        <div class="flex items-center space-x-2">
+            <button onclick="loadDemoDataset()" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg border border-indigo-200 font-medium transition flex items-center space-x-1 shadow-xs">
+                <i class="bi bi-lightning-charge-fill text-amber-500"></i>
+                <span>一鍵載入 DOC2 三週範例資料</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ★ 區塊一：說明與參數設定區 (SPEC.md 標準 4 區塊之一) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center space-x-2 text-sm font-bold text-slate-900 mb-3">
+            <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">1</span>
+            <span>說明與法規容許量參數區</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-slate-600">
+            <!-- 示範容許量標準速查表 -->
+            <div class="md:col-span-2 bg-slate-50 p-4 rounded-lg border border-slate-100 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold text-slate-800 flex items-center space-x-1.5">
+                        <i class="bi bi-shield-check text-emerald-600"></i>
+                        <span>目前套用之農藥示範容許量與定量極限標準 (mg/kg)：</span>
+                    </span>
+                    <label class="cursor-pointer text-[11px] text-indigo-600 hover:text-indigo-800 font-medium flex items-center space-x-1">
+                        <i class="bi bi-arrow-repeat"></i>
+                        <span>更換自訂標準檔</span>
+                        <input type="file" id="customLimitsInput" accept=".csv" class="hidden" onchange="handleCustomLimitsUpload(event)">
+                    </label>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1" id="limitsCardsContainer">
+                    {% for analyte, lim in default_limits.items() %}
+                    <div class="bg-white p-2 rounded border border-slate-200 text-center shadow-2xs">
+                        <span class="font-bold text-slate-800 block text-[11px] truncate" title="{{ analyte }}">{{ analyte }}</span>
+                        <span class="text-rose-600 font-mono font-semibold block text-xs mt-0.5">≤ {{ lim.limit }}</span>
+                        <span class="text-[9px] text-slate-600 block">LOQ: {{ lim.loq }}</span>
+                    </div>
+                    {% endfor %}
+                </div>
+                <p class="text-[10px] text-slate-600 pt-0.5">💡 判定原則：未檢出（&lt;LOQ）視為合格；實測數值嚴格大於容許量（&gt; 標準）即判定為超標違規。</p>
+            </div>
+
+            <!-- 分析彙整設定 -->
+            <div class="bg-indigo-50/50 p-4 rounded-lg border border-indigo-100 space-y-3">
+                <p class="font-semibold text-indigo-900">⚙️ 彙整報告設定：</p>
+                <div>
+                    <label class="block text-[11px] text-slate-600 mb-1">彙整總表標題：</label>
+                    <input type="text" id="mergeTitle" placeholder="例如：2026年9~10月_蔬菜農殘三週彙整總表"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-600 mb-1">分析同仁姓名 (選填)：</label>
+                    <input type="text" id="creatorName" placeholder="例如：盈吟"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ★ 區塊二：數據輸入區 (SPEC.md 標準 4 區塊之二) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">2</span>
+                <span>跨批次多檔案上傳與自動清洗</span>
+            </div>
+            <span class="text-[11px] text-slate-600">自動修正第二週不同欄位命名（SampleID、基質、化合物、大寫名稱）</span>
+        </div>
+
+        <!-- 檔案拖曳與選取區 -->
+        <div class="border-2 border-dashed border-indigo-200 rounded-xl p-6 bg-indigo-50/30 text-center hover:bg-indigo-50/60 transition cursor-pointer relative"
+             onclick="document.getElementById('multiBatchFiles').click()">
+            <input type="file" id="multiBatchFiles" multiple accept=".csv,.xlsx,.xls" class="hidden" onchange="handleBatchFilesSelect(event)">
+            <div class="w-12 h-12 mx-auto mb-2 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center text-2xl">
+                <i class="bi bi-file-earmark-plus"></i>
+            </div>
+            <p class="text-xs font-bold text-indigo-900 mb-0.5">點擊或拖曳多個批次檔（CSV / Excel）至此處</p>
+            <p class="text-[11px] text-slate-600">支援一次選取多週次的檢測數據，系統將自動依檔名標註週次並整合合併</p>
+        </div>
+
+        <!-- 已載入批次標籤列表 -->
+        <div id="loadedFilesBar" class="hidden flex flex-wrap items-center gap-2 pt-1 text-xs">
+            <span class="font-semibold text-slate-700 text-[11px]">已整合批次：</span>
+            <div id="loadedFilesTags" class="flex flex-wrap gap-1.5"></div>
+        </div>
+    </div>
+
+    <!-- 提示框 -->
+    <div id="alertBox" class="hidden rounded-lg p-3 text-xs font-medium border"></div>
+
+    <!-- ★ 區塊三：計算與呈現區 (SPEC.md 標準 4 區塊之三：上下一體排版) -->
+    <div class="space-y-6" id="resultsSection">
+
+        <!-- 統計數據條 -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm text-center">
+                <span class="text-xs text-slate-600 block">總檢測樣品件數</span>
+                <span class="text-xl font-extrabold text-slate-900 font-mono mt-1 block" id="statTotalSamples">0</span>
+            </div>
+            <div class="bg-white border border-emerald-200 rounded-xl p-4 shadow-sm text-center bg-emerald-50/30">
+                <span class="text-xs text-emerald-800 font-semibold block">合格樣品件數</span>
+                <span class="text-xl font-extrabold text-emerald-600 font-mono mt-1 block" id="statCompliantSamples">0</span>
+            </div>
+            <div class="bg-white border border-rose-200 rounded-xl p-4 shadow-sm text-center bg-rose-50/40">
+                <span class="text-xs text-rose-800 font-semibold block">⚠️ 超標樣品件數</span>
+                <span class="text-xl font-extrabold text-rose-600 font-mono mt-1 block" id="statExceededSamples">0</span>
+            </div>
+            <div class="bg-white border border-indigo-200 rounded-xl p-4 shadow-sm text-center bg-indigo-50/30">
+                <span class="text-xs text-indigo-800 font-semibold block">合格率 (%)</span>
+                <span class="text-xl font-extrabold text-indigo-700 font-mono mt-1 block" id="statComplianceRate">100%</span>
+            </div>
+        </div>
+
+        <!-- ★ 上半部：⚠️ 超標樣品警示清單 (依討論結果放上方，一眼抓出違規蔬菜) -->
+        <div class="bg-white rounded-xl border border-rose-200 shadow-sm overflow-hidden">
+            <div class="px-5 py-3.5 bg-rose-50/70 border-b border-rose-200 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <span class="w-6 h-6 rounded-full bg-rose-600 text-white flex items-center justify-center text-xs">
+                        <i class="bi bi-exclamation-triangle-fill text-[11px]"></i>
+                    </span>
+                    <h3 class="text-sm font-bold text-rose-950">⚠️ 超標樣品警示清單（超過示範容許量）</h3>
+                </div>
+                <span class="text-xs font-bold text-rose-700 bg-white px-2.5 py-1 rounded-md border border-rose-200" id="badgeExceededCount">
+                    共 0 項違規超標
+                </span>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-rose-50/40 text-slate-700 font-semibold border-b border-rose-100">
+                        <tr>
+                            <th class="p-3">批次週次</th>
+                            <th class="p-3">樣品編號</th>
+                            <th class="p-3">蔬菜基質</th>
+                            <th class="p-3">違規超標農藥</th>
+                            <th class="p-3 text-right">實測濃度 (mg/kg)</th>
+                            <th class="p-3 text-right">示範容許量 (mg/kg)</th>
+                            <th class="p-3 text-center">超標倍數</th>
+                            <th class="p-3 text-center">判定狀態</th>
+                        </tr>
+                    </thead>
+                    <tbody id="exceededTableBody" class="divide-y divide-rose-100">
+                        <tr>
+                            <td colspan="8" class="p-6 text-center text-slate-600">尚無資料，請先載入或上傳批次檔案</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- ★ 下半部：📋 完整彙整總表 (樣品矩陣橫表，超標格紅底標記) -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden space-y-3 p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                <div class="flex items-center space-x-2">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-bold">3</span>
+                    <h3 class="text-sm font-bold text-slate-900">📋 多批次檢驗彙整總表 (樣品矩陣)</h3>
+                </div>
+
+                <!-- 基質與批次篩選器 -->
+                <div class="flex items-center space-x-2 text-xs">
+                    <span class="text-slate-600 font-medium">基質篩選：</span>
+                    <div class="flex items-center space-x-1 bg-slate-100 p-1 rounded-lg">
+                        <button onclick="setMatrixFilter('all', this)" class="matrix-tab px-2.5 py-0.5 rounded-md bg-white text-indigo-700 shadow-xs font-semibold">全部</button>
+                        <button onclick="setMatrixFilter('小白菜', this)" class="matrix-tab px-2.5 py-0.5 rounded-md text-slate-600 hover:text-indigo-600">小白菜</button>
+                        <button onclick="setMatrixFilter('番茄', this)" class="matrix-tab px-2.5 py-0.5 rounded-md text-slate-600 hover:text-indigo-600">番茄</button>
+                        <button onclick="setMatrixFilter('高麗菜', this)" class="matrix-tab px-2.5 py-0.5 rounded-md text-slate-600 hover:text-indigo-600">高麗菜</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                <table class="w-full text-xs text-left" id="matrixTable">
+                    <thead class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200" id="matrixThead">
+                        <tr>
+                            <th class="p-2.5 w-24">批次週次</th>
+                            <th class="p-2.5 w-24">樣品編號</th>
+                            <th class="p-2.5 w-20">蔬菜基質</th>
+                            <th class="p-2.5 w-20 text-center">總體結果</th>
+                            <th class="p-2.5 text-right font-mono">Carbofuran</th>
+                            <th class="p-2.5 text-right font-mono">Imidacloprid</th>
+                            <th class="p-2.5 text-right font-mono">Acetamiprid</th>
+                            <th class="p-2.5 text-right font-mono">Chlorpyrifos</th>
+                            <th class="p-2.5 text-right font-mono">Fipronil</th>
+                        </tr>
+                    </thead>
+                    <tbody id="matrixTbody" class="divide-y divide-slate-100">
+                        <tr>
+                            <td colspan="9" class="p-6 text-center text-slate-600">尚無資料，請點擊上方按鈕載入資料</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-[11px] text-slate-600">註：紅色背景數值代表該樣品此農藥濃度超過法定容許量；數值單位皆為 mg/kg。</p>
+        </div>
+
+    </div>
+
+    <!-- ★ 區塊四：儲存與匯出操作區 (SPEC.md 標準 4 區塊之四) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center space-x-2 text-sm font-bold text-slate-900 mb-4">
+            <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">4</span>
+            <span>儲存至實驗室共享資料庫與雙工作表報表匯出</span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center space-x-2 w-full sm:w-auto">
+                <button onclick="saveToLabDatabase()" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition flex items-center justify-center space-x-1.5">
+                    <i class="bi bi-cloud-check-fill"></i>
+                    <span>儲存至實驗室共享紀錄庫</span>
+                </button>
+                <span id="saveStatus" class="text-xs font-medium text-emerald-600"></span>
+            </div>
+
+            <div class="flex items-center space-x-2 w-full sm:w-auto">
+                <button onclick="downloadExcelReport()" class="w-full sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 transition flex items-center justify-center space-x-1.5 shadow-2xs">
+                    <i class="bi bi-file-earmark-spreadsheet-fill text-emerald-600"></i>
+                    <span>匯出雙工作表 Excel (超標清單 + 彙整總表)</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 歷史共享紀錄庫 -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                <i class="bi bi-clock-history text-indigo-600"></i>
+                <span>全實驗室歷史多批次彙整紀錄</span>
+            </span>
+            <span class="text-[11px] text-slate-600">所有同仁皆可查閱與重用</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100/50 text-slate-600 font-semibold border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-2.5">彙整標題</th>
+                        <th class="px-5 py-2.5">建立同仁</th>
+                        <th class="px-5 py-2.5">建立時間</th>
+                        <th class="px-5 py-2.5">樣品總數</th>
+                        <th class="px-5 py-2.5">超標件數</th>
+                        <th class="px-5 py-2.5 text-right">操作</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% if records %}
+                        {% for r in records %}
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="px-5 py-2.5 font-semibold text-slate-800">{{ r.title }}</td>
+                            <td class="px-5 py-2.5">{{ r.creator_name }}</td>
+                            <td class="px-5 py-2.5 text-slate-600">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td class="px-5 py-2.5 font-mono">{{ r.results.get('summary', {}).get('total_samples', '-') if r.results else '-' }} 件</td>
+                            <td class="px-5 py-2.5 font-mono text-rose-600 font-bold">{{ r.results.get('summary', {}).get('exceeded_samples_count', 0) if r.results else 0 }} 件</td>
+                            <td class="px-5 py-2.5 text-right">
+                                <button onclick='loadSharedRecord({{ r.results | tojson }})'
+                                    class="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded border border-indigo-200 font-medium">
+                                    帶入資料
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="px-5 py-6 text-center text-slate-600">
+                                尚未有歷史共享紀錄，完成彙整後點擊「儲存至實驗室共享紀錄庫」即可分享給同仁！
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentMergedData = null;
+    let currentMatrixFilter = 'all';
+
+    // 頁面初次載入，自動載入 DOC2 示範三週數據
+    window.addEventListener("DOMContentLoaded", () => {
+        loadDemoDataset();
+    });
+
+    async function loadDemoDataset() {
+        showAlert("正在自 DOC2 載入三週蔬菜批次數據與農藥容許量標準...", false);
+        try {
+            const resp = await fetch("/tools/merge/api/load_demo");
+            const res = await resp.json();
+            if (res.success && res.data) {
+                currentMergedData = res.data;
+                document.getElementById("mergeTitle").value = "2026年9~10月_蔬菜農殘三週彙整總表";
+                renderLoadedFilesTags(res.loaded_files || ["batch_20260920.csv", "batch_20260927.csv", "batch_20261004.csv"]);
+                renderMergedViews(res.data);
+                showAlert(`已成功整合 ${res.loaded_files.length} 個週次批次檔（共 ${res.data.summary.total_samples} 筆樣品）！`, false);
+            } else {
+                showAlert(res.error || "載入失敗");
+            }
+        } catch (e) {
+            showAlert("載入示範資料錯誤: " + e.message);
+        }
+    }
+
+    function renderLoadedFilesTags(filenames) {
+        const bar = document.getElementById("loadedFilesBar");
+        const container = document.getElementById("loadedFilesTags");
+        container.innerHTML = "";
+        filenames.forEach(f => {
+            const span = document.createElement("span");
+            span.className = "bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded font-mono text-[11px] font-medium border border-indigo-200";
+            span.textContent = f;
+            container.appendChild(span);
+        });
+        bar.classList.remove("hidden");
+    }
+
+    function renderMergedViews(data) {
+        const summary = data.summary;
+        const excList = data.exceeded_list || [];
+        const matrix = data.matrix_table || [];
+
+        // 1. 摘要指標
+        document.getElementById("statTotalSamples").textContent = summary.total_samples;
+        document.getElementById("statCompliantSamples").textContent = (summary.total_samples - summary.exceeded_samples_count);
+        document.getElementById("statExceededSamples").textContent = summary.exceeded_samples_count;
+        document.getElementById("statComplianceRate").textContent = summary.compliance_rate + "%";
+        document.getElementById("badgeExceededCount").textContent = `共 ${excList.length} 項次農藥超標違規`;
+
+        // 2. 渲染上半部：超標清單
+        const excTbody = document.getElementById("exceededTableBody");
+        excTbody.innerHTML = "";
+        if (excList.length === 0) {
+            excTbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-emerald-700 font-bold bg-emerald-50/50">🎉 本批次所有樣品皆完全合規，未檢出任何超標農藥！</td></tr>`;
+        } else {
+            excList.forEach(exc => {
+                const tr = document.createElement("tr");
+                tr.className = "hover:bg-rose-50/60 transition";
+                tr.innerHTML = `
+                    <td class="p-3 font-mono font-semibold text-slate-800">${exc.batch_tag}</td>
+                    <td class="p-3 font-mono font-bold text-slate-900">${exc.sample_id}</td>
+                    <td class="p-3"><span class="bg-slate-100 text-slate-800 px-2 py-0.5 rounded text-[11px] font-medium">${exc.matrix}</span></td>
+                    <td class="p-3 font-bold text-rose-700 font-mono text-sm">${exc.analyte}</td>
+                    <td class="p-3 text-right font-mono font-bold text-rose-700">${exc.concentration.toFixed(4)}</td>
+                    <td class="p-3 text-right font-mono text-slate-600">≤ ${exc.limit}</td>
+                    <td class="p-3 text-center">
+                        <span class="bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-mono font-bold text-xs">
+                            ${exc.excess_ratio} 倍
+                        </span>
+                    </td>
+                    <td class="p-3 text-center">
+                        <span class="bg-rose-600 text-white px-2 py-0.5 rounded text-[10px] font-bold tracking-wide">
+                            ⚠️ 超標違規
+                        </span>
+                    </td>
+                `;
+                excTbody.appendChild(tr);
+            });
+        }
+
+        // 3. 渲染下半部：矩陣總表
+        renderMatrixTable();
+    }
+
+    function setMatrixFilter(mat, btn) {
+        currentMatrixFilter = mat;
+        document.querySelectorAll(".matrix-tab").forEach(b => {
+            b.className = "matrix-tab px-2.5 py-0.5 rounded-md text-slate-600 hover:text-indigo-600";
+        });
+        btn.className = "matrix-tab px-2.5 py-0.5 rounded-md bg-white text-indigo-700 shadow-xs font-semibold";
+        renderMatrixTable();
+    }
+
+    function renderMatrixTable() {
+        if (!currentMergedData) return;
+        const analytes = currentMergedData.summary.analytes;
+        const matrix = currentMergedData.matrix_table;
+        const tbody = document.getElementById("matrixTbody");
+        tbody.innerHTML = "";
+
+        const filtered = matrix.filter(s => {
+            if (currentMatrixFilter === 'all') return true;
+            return s.matrix === currentMatrixFilter;
+        });
+
+        filtered.forEach(s => {
+            const tr = document.createElement("tr");
+            tr.className = s.has_exceeded ? "hover:bg-rose-50/30 transition" : "hover:bg-slate-50 transition";
+
+            let cells = `
+                <td class="p-2.5 font-mono text-slate-700">${s.batch_tag}</td>
+                <td class="p-2.5 font-mono font-bold text-slate-900">${s.sample_id}</td>
+                <td class="p-2.5"><span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[11px] font-medium">${s.matrix}</span></td>
+                <td class="p-2.5 text-center">
+                    ${s.has_exceeded 
+                        ? '<span class="bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-semibold text-[10px]">⚠️ 超標</span>' 
+                        : '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-semibold text-[10px]">✓ 合格</span>'}
+                </td>
+            `;
+
+            analytes.forEach(a => {
+                const info = s.analytes[a] || { display: "-", is_exceeded: false };
+                if (info.is_exceeded) {
+                    cells += `<td class="p-2.5 text-right font-mono font-bold bg-rose-100 text-rose-800 border-x border-rose-200" title="超過標準 ≤ ${info.limit}">
+                        ${info.display}
+                    </td>`;
+                } else {
+                    cells += `<td class="p-2.5 text-right font-mono text-slate-600">${info.display}</td>`;
+                }
+            });
+
+            tr.innerHTML = cells;
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function handleBatchFilesSelect(e) {
+        const files = e.target.files;
+        if (!files || files.length === 0) return;
+
+        const formData = new FormData();
+        const names = [];
+        for (let i = 0; i < files.length; i++) {
+            formData.append("files", files[i]);
+            names.push(files[i].name);
+        }
+
+        showAlert(`正在讀取並整合 ${files.length} 個批次檔案...`, false);
+
+        try {
+            const resp = await fetch("/tools/merge/api/upload_batches", {
+                method: "POST",
+                body: formData
+            });
+            const res = await resp.json();
+            if (res.success && res.data) {
+                currentMergedData = res.data;
+                document.getElementById("mergeTitle").value = `農殘批次整合 (${names.length}批次)`;
+                renderLoadedFilesTags(res.loaded_files || names);
+                renderMergedViews(res.data);
+                showAlert(`成功整合 ${names.length} 個批次檔案！共 ${res.data.summary.total_samples} 筆樣品。`, false);
+            } else {
+                showAlert(res.error || "批次整合失敗");
+            }
+        } catch (err) {
+            showAlert("檔案上傳失敗: " + err.message);
+        }
+    }
+
+    async function handleCustomLimitsUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append("limits_file", file);
+
+        // 如果目前已有檔案，可再次一起送出，或提示同仁
+        showAlert(`已選擇自訂容許量標準檔: ${file.name}，請重新上傳批次檔案或點擊載入示範資料套用！`, false);
+    }
+
+    function showAlert(msg, isError = true) {
+        const box = document.getElementById("alertBox");
+        box.className = isError
+            ? "rounded-lg p-3 text-xs font-medium border bg-rose-50 border-rose-200 text-rose-700 flex items-center space-x-2"
+            : "rounded-lg p-3 text-xs font-medium border bg-indigo-50 border-indigo-200 text-indigo-700 flex items-center space-x-2";
+        box.innerHTML = `<i class="bi ${isError ? 'bi-exclamation-triangle-fill text-rose-500' : 'bi-info-circle-fill text-indigo-500'}"></i><span>${msg}</span>`;
+        box.classList.remove("hidden");
+    }
+
+    async function saveToLabDatabase() {
+        if (!currentMergedData) {
+            alert("無彙整資料可供儲存！");
+            return;
+        }
+
+        const title = document.getElementById("mergeTitle").value.trim() || "未命名多批次彙整";
+        const creator = document.getElementById("creatorName").value.trim() || "實驗室同仁";
+
+        try {
+            const resp = await fetch("/tools/merge/api/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: title,
+                    creator_name: creator,
+                    parameters: { matrix_filter: currentMatrixFilter },
+                    results: currentMergedData
+                })
+            });
+            const res = await resp.json();
+            if (res.success) {
+                const statusSpan = document.getElementById("saveStatus");
+                statusSpan.textContent = `✓ 已儲存！建立者: ${res.creator} (${res.created_at})`;
+                setTimeout(() => { statusSpan.textContent = ""; }, 5000);
+            } else {
+                alert("儲存失敗: " + (res.error || "未知錯誤"));
+            }
+        } catch (e) {
+            alert("儲存連線失敗: " + e.message);
+        }
+    }
+
+    async function downloadExcelReport() {
+        if (!currentMergedData) {
+            alert("無彙整資料可供匯出！");
+            return;
+        }
+
+        try {
+            const resp = await fetch("/tools/merge/api/export", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(currentMergedData)
+            });
+            const blob = await resp.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `Multi_Batch_Merged_Report_${new Date().toISOString().slice(0,10)}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        } catch (e) {
+            alert("匯出 Excel 失敗: " + e.message);
+        }
+    }
+
+    function loadSharedRecord(results) {
+        if (results) {
+            currentMergedData = results;
+            renderMergedViews(results);
+            showAlert("已成功載入歷史多批次彙整資料！", false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }
+</script>
+{% endblock %}
