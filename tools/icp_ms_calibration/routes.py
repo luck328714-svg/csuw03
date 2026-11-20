@@ -38,6 +38,7 @@ class CalculationRequest(BaseModel):
 
 class SaveRecordRequest(BaseModel):
     title: str
+    creator_name: Optional[str] = "實驗室同仁"
     parameters: Dict[str, Any]
     results: Dict[str, Any]
     notes: Optional[str] = ""
@@ -46,8 +47,6 @@ class SaveRecordRequest(BaseModel):
 @router.get("/", response_class=HTMLResponse)
 def get_tool_page(request: Request, db: Session = Depends(get_db)):
     user = get_current_user_from_request(request, db)
-    if not user:
-        return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
     
     # 載入本工具之元數據
     config_path = Path(__file__).parent / "config.json"
@@ -155,15 +154,14 @@ def handle_save_record(
     request: Request,
     db: Session = Depends(get_db)
 ):
-    """一鍵儲存計算結果至全實驗室共享資料庫"""
+    """一鍵儲存計算結果至全實驗室共享資料庫 (免登入即可儲存)"""
     user = get_current_user_from_request(request, db)
-    if not user:
-        raise HTTPException(status_code=401, detail="請先登入")
+    creator = payload.creator_name.strip() if (payload.creator_name and payload.creator_name.strip()) else (user.full_name if user else "實驗室同仁")
 
     record = ToolRecord(
         tool_id=TOOL_ID,
         title=payload.title.strip() or "未命名 ICP-MS 分析",
-        creator_name=user.full_name,
+        creator_name=creator,
         parameters=payload.parameters,
         results=payload.results,
         notes=payload.notes

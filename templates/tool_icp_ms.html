@@ -57,10 +57,17 @@
                     <input type="checkbox" id="forceZeroCheck" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                     <span class="text-xs text-slate-700 font-medium">強制檢量線通過原點 (y = ax)</span>
                 </label>
-                <div>
-                    <label class="block text-[11px] text-slate-600 mb-1">本次分析標題 (供全實驗室共享庫辨識)：</label>
-                    <input type="text" id="analysisTitle" placeholder="例如：20261120_水樣鉛鎘檢量線"
-                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white">
+                <div class="grid grid-cols-1 gap-2">
+                    <div>
+                        <label class="block text-[11px] text-slate-600 mb-1">本次分析標題 (供全實驗室共享庫辨識)：</label>
+                        <input type="text" id="analysisTitle" placeholder="例如：20261120_水樣鉛鎘檢量線"
+                            class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-600 mb-1">同仁姓名 (選填，記錄誰做的分析)：</label>
+                        <input type="text" id="creatorName" placeholder="例如：盈吟"
+                            class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white">
+                    </div>
                 </div>
             </div>
         </div>
@@ -573,12 +580,14 @@
             return;
         }
         const title = document.getElementById("analysisTitle").value.trim() || "未命名 ICP-MS 檢量線";
+        const creator = document.getElementById("creatorName") ? document.getElementById("creatorName").value.trim() : "實驗室同仁";
         try {
             const resp = await fetch("/tools/icp_ms_calibration/api/save", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     title: title,
+                    creator_name: creator || "實驗室同仁",
                     parameters: {
                         force_zero: document.getElementById("forceZeroCheck").checked
                     },

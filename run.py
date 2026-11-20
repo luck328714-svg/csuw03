@@ -46,13 +46,9 @@ load_and_register_tools(app)
 
 templates = Jinja2Templates(directory="templates")
 
-# 6. 首頁儀表板路由
+# 6. 首頁儀表板路由（免登入即開即用）
 @app.get("/", response_class=HTMLResponse)
 def index_dashboard(request: Request, db: Session = Depends(get_db)):
-    user = get_current_user_from_request(request, db)
-    if not user:
-        return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
-
     # 取得動態註冊之所有工具清單
     tools = get_registered_tools()
 
@@ -63,7 +59,6 @@ def index_dashboard(request: Request, db: Session = Depends(get_db)):
         "index.html",
         {
             "request": request,
-            "user": user,
             "tools": tools,
             "all_tools": tools,
             "recent_records": recent_records
@@ -73,7 +68,6 @@ def index_dashboard(request: Request, db: Session = Depends(get_db)):
 # 7. SPEC.md 規範檢視路由
 @app.get("/spec", response_class=HTMLResponse)
 def view_spec(request: Request, db: Session = Depends(get_db)):
-    user = get_current_user_from_request(request, db)
     spec_path = Path(__file__).resolve().parent / "SPEC.md"
     content = ""
     if spec_path.exists():
@@ -84,7 +78,6 @@ def view_spec(request: Request, db: Session = Depends(get_db)):
         "base.html",
         {
             "request": request,
-            "user": user,
             "all_tools": get_registered_tools(),
             "custom_content": f"<div class='bg-white p-8 rounded-xl border border-slate-200 shadow-sm prose max-w-none text-xs font-mono whitespace-pre-wrap'>{content}</div>"
         }
