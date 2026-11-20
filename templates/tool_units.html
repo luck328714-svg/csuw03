@@ -1,0 +1,632 @@
+{% extends "base.html" %}
+
+{% block title %}稀釋與單位換算機 - 我的實驗室工具箱{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 頂部麵包屑與工具抬頭 -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-200 gap-4">
+        <div>
+            <div class="flex items-center space-x-2 text-xs text-slate-600 mb-1">
+                <a href="/" class="hover:text-indigo-600">首頁</a>
+                <span>/</span>
+                <span class="text-indigo-600 font-medium">配藥與前處理</span>
+                <span>/</span>
+                <span class="text-slate-700 font-medium">稀釋與單位換算機</span>
+            </div>
+            <h1 class="text-2xl font-bold text-slate-900 flex items-center space-x-2.5">
+                <span class="text-indigo-600"><i class="bi bi-droplet-half"></i></span>
+                <span>稀釋與單位換算機</span>
+                <span class="text-xs bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-200">v1.0.0</span>
+            </h1>
+            <p class="text-xs text-slate-600 mt-1">多基質（水樣、土壤、食品）批次資料自動清洗、智慧單位正規化、雙軌公式換算與法定報告濃度產出</p>
+        </div>
+
+        <div class="flex items-center space-x-2">
+            <button onclick="fillSampleDataset()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium transition flex items-center space-x-1">
+                <i class="bi bi-arrow-counterclockwise"></i>
+                <span>重新載入範例數據</span>
+            </button>
+            <button onclick="downloadCsvTemplate()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium transition flex items-center space-x-1">
+                <i class="bi bi-file-earmark-arrow-down"></i>
+                <span>下載空白範本</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ★ 區塊一：說明與參數設定區 (SPEC.md 標準 4 區塊之一) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center space-x-2 text-sm font-bold text-slate-900 mb-3">
+            <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">1</span>
+            <span>說明與參數設定區</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-slate-600">
+            <!-- 公式說明 -->
+            <div class="space-y-2 md:col-span-2 bg-slate-50 p-4 rounded-lg border border-slate-100">
+                <p class="font-semibold text-slate-800">📌 法定基質分流換算公式：</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div class="bg-white p-2.5 rounded border border-slate-200">
+                        <span class="font-bold text-indigo-700 block mb-1">💧 水樣 (Water) $\rightarrow$ 報告單位：µg/L</span>
+                        <code class="text-[11px] font-mono text-slate-700 block bg-slate-50 p-1 rounded">報告濃度 = 上機基準濃度(µg/L) × 稀釋倍數</code>
+                        <span class="text-[10px] text-slate-600 mt-1 block">（不需定容體積與秤重，自動略過空值）</span>
+                    </div>
+                    <div class="bg-white p-2.5 rounded border border-slate-200">
+                        <span class="font-bold text-emerald-700 block mb-1">🌱 土壤 / 🍎 食品 $\rightarrow$ 報告單位：mg/kg</span>
+                        <code class="text-[11px] font-mono text-slate-700 block bg-slate-50 p-1 rounded">報告濃度 = (上機基準濃度 × 稀釋 × V) / (m × 1000)</code>
+                        <span class="text-[10px] text-slate-600 mt-1 block">（V = 定容體積 mL，m = 樣品重 g）</span>
+                    </div>
+                </div>
+                <p class="text-[11px] text-indigo-700 font-medium">💡 智慧單位字典已啟用：遇到 <code class="bg-white px-1 py-0.5 rounded font-mono border">mg/L</code> 或 <code class="bg-white px-1 py-0.5 rounded font-mono border">ppm</code> 自動放大 1000 倍，消弭量級人為失誤。</p>
+            </div>
+
+            <!-- 分析批次資訊 -->
+            <div class="bg-indigo-50/50 p-4 rounded-lg border border-indigo-100 space-y-3">
+                <p class="font-semibold text-indigo-900">⚙️ 本次分析批次設定：</p>
+                <div>
+                    <label class="block text-[11px] text-slate-600 mb-1">批次分析標題：</label>
+                    <input type="text" id="batchTitle" placeholder="例如：20261120_重金屬多基質批次換算"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-600 mb-1">分析同仁姓名 (選填，記錄共享身分)：</label>
+                    <input type="text" id="creatorName" placeholder="例如：盈吟"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ★ 區塊二：數據輸入區 (SPEC.md 標準 4 區塊之二) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">2</span>
+                <span>數據輸入與清洗區（支援拖曳上傳與線上動態編輯）</span>
+            </div>
+
+            <div class="flex items-center space-x-2">
+                <button onclick="addNewRow()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium transition flex items-center space-x-1">
+                    <i class="bi bi-plus-lg"></i>
+                    <span>新增一列</span>
+                </button>
+                <label class="cursor-pointer text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-medium transition shadow-sm flex items-center space-x-1.5">
+                    <i class="bi bi-cloud-arrow-up-fill"></i>
+                    <span>上傳 Excel/CSV 自動解析</span>
+                    <input type="file" id="fileUploader" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event)">
+                </label>
+            </div>
+        </div>
+
+        <!-- 樣品輸入動態表格 -->
+        <div class="max-h-80 overflow-y-auto border border-slate-200 rounded-lg bg-white shadow-inner">
+            <table class="w-full text-xs text-left" id="inputTable">
+                <thead class="bg-slate-100 text-slate-700 font-semibold sticky top-0 border-b border-slate-200">
+                    <tr>
+                        <th class="p-2.5 w-10 text-center">No.</th>
+                        <th class="p-2.5 w-24">樣品編號</th>
+                        <th class="p-2.5 w-24">樣品類型</th>
+                        <th class="p-2.5 w-16">元素</th>
+                        <th class="p-2.5 w-24">上機濃度</th>
+                        <th class="p-2.5 w-20">單位</th>
+                        <th class="p-2.5 w-20">稀釋倍數</th>
+                        <th class="p-2.5 w-24">定容體積 (mL)</th>
+                        <th class="p-2.5 w-24">樣品重 (g)</th>
+                        <th class="p-2.5 w-12 text-center">刪除</th>
+                    </tr>
+                </thead>
+                <tbody id="inputTableBody" class="divide-y divide-slate-100">
+                    <!-- 動態載入範例與資料列 -->
+                </tbody>
+            </table>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-slate-600 pt-1">
+            <span>💡 寬容模式：空格自動修復、缺失值標紅警示且支援線上即時補填。</span>
+            <button onclick="triggerConvertAll()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition flex items-center space-x-1.5">
+                <i class="bi bi-calculator"></i>
+                <span>重新整理運算</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 錯誤與操作提示框 -->
+    <div id="alertBox" class="hidden rounded-lg p-3 text-xs font-medium border"></div>
+
+    <!-- ★ 區塊三：計算與篩選呈現區 (SPEC.md 標準 4 區塊之三) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4" id="resultsSection">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">3</span>
+                <span>換算報告結果區</span>
+            </div>
+
+            <!-- 篩選 Tab -->
+            <div class="flex items-center space-x-1 bg-slate-100 p-1 rounded-lg text-xs font-medium">
+                <button onclick="setFilter('all', this)" class="filter-tab px-3 py-1 rounded-md bg-white text-indigo-700 shadow-xs font-semibold">全部 (<span id="countAll">0</span>)</button>
+                <button onclick="setFilter('水樣', this)" class="filter-tab px-3 py-1 rounded-md text-slate-600 hover:text-indigo-600">💧 水樣 (<span id="countWater">0</span>)</button>
+                <button onclick="setFilter('土壤', this)" class="filter-tab px-3 py-1 rounded-md text-slate-600 hover:text-indigo-600">🌱 土壤 (<span id="countSoil">0</span>)</button>
+                <button onclick="setFilter('食品', this)" class="filter-tab px-3 py-1 rounded-md text-slate-600 hover:text-indigo-600">🍎 食品 (<span id="countFood">0</span>)</button>
+            </div>
+        </div>
+
+        <!-- 數據統計條 -->
+        <div class="grid grid-cols-3 gap-4 text-center">
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <span class="text-[11px] text-slate-600 block">總樣品數</span>
+                <span class="text-base font-bold text-slate-900 font-mono mt-0.5 block" id="statTotal">0</span>
+            </div>
+            <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-3">
+                <span class="text-[11px] text-emerald-700 block">成功換算筆數</span>
+                <span class="text-base font-bold text-emerald-800 font-mono mt-0.5 block" id="statSuccess">0</span>
+            </div>
+            <div class="bg-rose-50 border border-rose-200 rounded-lg p-3">
+                <span class="text-[11px] text-rose-700 block">待補填異常筆數</span>
+                <span class="text-base font-bold text-rose-800 font-mono mt-0.5 block" id="statMissing">0</span>
+            </div>
+        </div>
+
+        <!-- 換算結果表格 -->
+        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+            <table class="w-full text-xs text-left" id="resultTable">
+                <thead class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                    <tr>
+                        <th class="p-2.5">樣品編號</th>
+                        <th class="p-2.5">基質類型</th>
+                        <th class="p-2.5">元素</th>
+                        <th class="p-2.5">原始上機讀值</th>
+                        <th class="p-2.5">稀釋倍數</th>
+                        <th class="p-2.5">定容 / 樣品重</th>
+                        <th class="p-2.5 bg-indigo-50 text-indigo-900 font-bold">★ 換算後報告濃度</th>
+                        <th class="p-2.5 bg-indigo-50 text-indigo-900 font-bold">法定報告單位</th>
+                        <th class="p-2.5">處理狀態說明</th>
+                    </tr>
+                </thead>
+                <tbody id="resultTableBody" class="divide-y divide-slate-100">
+                    <!-- 動態渲染計算結果 -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ★ 區塊四：儲存與匯出操作區 (SPEC.md 標準 4 區塊之四) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center space-x-2 text-sm font-bold text-slate-900 mb-4">
+            <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">4</span>
+            <span>儲存至實驗室共享資料庫與報表匯出</span>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center space-x-2 w-full sm:w-auto">
+                <button onclick="saveToLabDatabase()" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition flex items-center justify-center space-x-1.5">
+                    <i class="bi bi-cloud-check-fill"></i>
+                    <span>儲存至實驗室共享紀錄庫</span>
+                </button>
+                <span id="saveStatus" class="text-xs font-medium text-emerald-600"></span>
+            </div>
+
+            <div class="flex items-center space-x-2 w-full sm:w-auto">
+                <button onclick="downloadExcelReport()" class="w-full sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 transition flex items-center justify-center space-x-1.5">
+                    <i class="bi bi-file-earmark-spreadsheet-fill text-emerald-600"></i>
+                    <span>匯出格式化 Excel 報表</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 歷史共享紀錄庫 -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                <i class="bi bi-clock-history text-indigo-600"></i>
+                <span>全實驗室歷史稀釋換算紀錄庫</span>
+            </span>
+            <span class="text-[11px] text-slate-600">所有同仁皆可查閱與重用</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100/50 text-slate-600 font-semibold border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-2.5">批次標題</th>
+                        <th class="px-5 py-2.5">建立同仁</th>
+                        <th class="px-5 py-2.5">建立時間</th>
+                        <th class="px-5 py-2.5">總樣品數</th>
+                        <th class="px-5 py-2.5 text-right">操作</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% if records %}
+                        {% for r in records %}
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="px-5 py-2.5 font-semibold text-slate-800">{{ r.title }}</td>
+                            <td class="px-5 py-2.5">{{ r.creator_name }}</td>
+                            <td class="px-5 py-2.5 text-slate-600">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td class="px-5 py-2.5 font-mono">{{ r.results.get('total_count', '-') if r.results else '-' }} 件</td>
+                            <td class="px-5 py-2.5 text-right">
+                                <button onclick='loadSharedRecord({{ r.results | tojson }})'
+                                    class="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded border border-indigo-200 font-medium">
+                                    帶入資料
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="5" class="px-5 py-6 text-center text-slate-600">
+                                尚未有歷史共享紀錄，完成計算後點擊「儲存至實驗室共享紀錄庫」即可分享給同仁！
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentConvertedData = null;
+    let currentFilter = 'all';
+
+    // 標準範例數據集（包含水樣、土壤、食品，含大小寫與特殊微符號）
+    const initialSampleDataset = [
+        { sample_id: "W-101", sample_type: "水樣", element: "Pb", raw_concentration: "3.42", unit: "ug/L", dilution_factor: "1", final_volume_ml: "", sample_weight_g: "" },
+        { sample_id: "W-102", sample_type: "水樣", element: "Pb", raw_concentration: "0.0125", unit: "mg/L", dilution_factor: "5", final_volume_ml: "", sample_weight_g: "" },
+        { sample_id: "W-103", sample_type: "水樣", element: "Cd", raw_concentration: "0.86", unit: "ppb", dilution_factor: "10", final_volume_ml: "", sample_weight_g: "" },
+        { sample_id: "W-104", sample_type: "水樣", element: "As", raw_concentration: "12.3", unit: "µg/L", dilution_factor: "2", final_volume_ml: "", sample_weight_g: "" },
+        { sample_id: "W-105", sample_type: "水樣", element: "Cu", raw_concentration: "0.215", unit: "ppm", dilution_factor: "20", final_volume_ml: "", sample_weight_g: "" },
+        { sample_id: "W-106", sample_type: "水樣", element: "Cr", raw_concentration: "7.8", unit: "ng/mL", dilution_factor: "1", final_volume_ml: "", sample_weight_g: "" },
+        { sample_id: "W-107", sample_type: "水樣", element: "Ni", raw_concentration: "4.05", unit: "UG/L", dilution_factor: "50", final_volume_ml: "", sample_weight_g: "" },
+        { sample_id: "S-201", sample_type: "土壤", element: "Pb", raw_concentration: "25.6", unit: "ug/L", dilution_factor: "10", final_volume_ml: "50", sample_weight_g: "0.5012" },
+        { sample_id: "S-202", sample_type: "土壤", element: "Cd", raw_concentration: "0.94", unit: "ug/L", dilution_factor: "1", final_volume_ml: "50", sample_weight_g: "0.4987" },
+        { sample_id: "S-203", sample_type: "土壤", element: "Cu", raw_concentration: "0.0482", unit: "mg/L", dilution_factor: "10", final_volume_ml: "50", sample_weight_g: "0.5103" },
+        { sample_id: "S-204", sample_type: "土壤", element: "Zn", raw_concentration: "1.37", unit: "ppm", dilution_factor: "20", final_volume_ml: "100", sample_weight_g: "1.0021" },
+        { sample_id: "S-205", sample_type: "土壤", element: "As", raw_concentration: "18.9", unit: "ppb", dilution_factor: "5", final_volume_ml: "50", sample_weight_g: "0.4995" },
+        { sample_id: "F-301", sample_type: "食品", element: "Pb", raw_concentration: "0.62", unit: "ug/L", dilution_factor: "1", final_volume_ml: "25", sample_weight_g: "0.2508" },
+        { sample_id: "F-302", sample_type: "食品", element: "Cd", raw_concentration: "0.0011", unit: "mg/L", dilution_factor: "2", final_volume_ml: "25", sample_weight_g: "0.2496" },
+        { sample_id: "F-303", sample_type: "食品", element: "As", raw_concentration: "3.7", unit: "ng/mL", dilution_factor: "1", final_volume_ml: "25", sample_weight_g: "0.2501" },
+        { sample_id: "F-304", sample_type: "食品", element: "Hg", raw_concentration: "", unit: "ug/L", dilution_factor: "1", final_volume_ml: "25", sample_weight_g: "0.2512" }
+    ];
+
+    window.addEventListener("DOMContentLoaded", () => {
+        fillSampleDataset();
+    });
+
+    function fillSampleDataset() {
+        renderInputRows(initialSampleDataset);
+        document.getElementById("batchTitle").value = "多基質重金屬分析換算批次";
+        triggerConvertAll();
+    }
+
+    function renderInputRows(dataset) {
+        const tbody = document.getElementById("inputTableBody");
+        tbody.innerHTML = "";
+        dataset.forEach((row, idx) => {
+            appendRowToTable(row, idx + 1);
+        });
+    }
+
+    function appendRowToTable(row, idx) {
+        const tbody = document.getElementById("inputTableBody");
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-50 transition sample-row";
+        
+        tr.innerHTML = `
+            <td class="p-2 text-center text-slate-600 font-mono row-no">${idx}</td>
+            <td class="p-1.5"><input type="text" value="${row.sample_id || ''}" class="col-id w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500" placeholder="樣品編號" oninput="handleInstantChange()"></td>
+            <td class="p-1.5">
+                <select class="col-type w-full p-1 border border-slate-200 rounded text-xs focus:ring-1 focus:ring-indigo-500" onchange="handleInstantChange()">
+                    <option value="水樣" ${row.sample_type === '水樣' ? 'selected' : ''}>水樣</option>
+                    <option value="土壤" ${row.sample_type === '土壤' ? 'selected' : ''}>土壤</option>
+                    <option value="食品" ${row.sample_type === '食品' ? 'selected' : ''}>食品</option>
+                </select>
+            </td>
+            <td class="p-1.5"><input type="text" value="${row.element || ''}" class="col-elem w-full p-1 border border-slate-200 rounded text-xs focus:ring-1 focus:ring-indigo-500" placeholder="元素" oninput="handleInstantChange()"></td>
+            <td class="p-1.5"><input type="number" step="any" value="${row.raw_concentration !== null && row.raw_concentration !== undefined ? row.raw_concentration : ''}" class="col-conc w-full p-1 border ${row.raw_concentration === '' || row.raw_concentration === null ? 'border-rose-400 bg-rose-50' : 'border-slate-200'} rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500" placeholder="濃度" oninput="handleInstantChange()"></td>
+            <td class="p-1.5">
+                <input type="text" value="${row.unit || 'ug/L'}" class="col-unit w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500" placeholder="單位" oninput="handleInstantChange()">
+            </td>
+            <td class="p-1.5"><input type="number" step="any" value="${row.dilution_factor || 1}" class="col-df w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500" placeholder="倍數" oninput="handleInstantChange()"></td>
+            <td class="p-1.5"><input type="number" step="any" value="${row.final_volume_ml || ''}" class="col-v w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500" placeholder="mL (水樣可空)" oninput="handleInstantChange()"></td>
+            <td class="p-1.5"><input type="number" step="any" value="${row.sample_weight_g || ''}" class="col-m w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500" placeholder="g (水樣可空)" oninput="handleInstantChange()"></td>
+            <td class="p-1.5 text-center"><button onclick="deleteInputRow(this)" class="text-rose-500 hover:text-rose-700 text-xs"><i class="bi bi-trash"></i></button></td>
+        `;
+        tbody.appendChild(tr);
+    }
+
+    function addNewRow() {
+        const tbody = document.getElementById("inputTableBody");
+        const idx = tbody.children.length + 1;
+        appendRowToTable({
+            sample_id: `W-${100 + idx}`,
+            sample_type: "水樣",
+            element: "Pb",
+            raw_concentration: "",
+            unit: "ug/L",
+            dilution_factor: 1,
+            final_volume_ml: "",
+            sample_weight_g: ""
+        }, idx);
+        handleInstantChange();
+    }
+
+    function deleteInputRow(btn) {
+        btn.closest("tr").remove();
+        refreshRowNumbers();
+        handleInstantChange();
+    }
+
+    function refreshRowNumbers() {
+        document.querySelectorAll("#inputTableBody tr").forEach((tr, i) => {
+            const noCell = tr.querySelector(".row-no");
+            if (noCell) noCell.textContent = i + 1;
+        });
+    }
+
+    // ★ 即時自動更新連動 (Debounced Instant Update)
+    let instantTimer = null;
+    function handleInstantChange() {
+        clearTimeout(instantTimer);
+        instantTimer = setTimeout(() => {
+            triggerConvertAll();
+        }, 200);
+    }
+
+    function gatherInputData() {
+        const rows = document.querySelectorAll("#inputTableBody tr");
+        const list = [];
+        rows.forEach(tr => {
+            const concInput = tr.querySelector(".col-conc");
+            const cVal = concInput.value.trim();
+            // 動態上色警示
+            if (cVal === "") {
+                concInput.classList.add("border-rose-400", "bg-rose-50");
+            } else {
+                concInput.classList.remove("border-rose-400", "bg-rose-50");
+            }
+
+            list.push({
+                sample_id: tr.querySelector(".col-id").value.trim(),
+                sample_type: tr.querySelector(".col-type").value.trim(),
+                element: tr.querySelector(".col-elem").value.trim(),
+                raw_concentration: cVal !== "" ? cVal : null,
+                unit: tr.querySelector(".col-unit").value.trim(),
+                dilution_factor: tr.querySelector(".col-df").value.trim() || 1,
+                final_volume_ml: tr.querySelector(".col-v").value.trim() || null,
+                sample_weight_g: tr.querySelector(".col-m").value.trim() || null
+            });
+        });
+        return list;
+    }
+
+    async function triggerConvertAll() {
+        const items = gatherInputData();
+        if (items.length === 0) return;
+
+        try {
+            const resp = await fetch("/tools/units/api/convert", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ items: items })
+            });
+            const res = await resp.json();
+            if (res.success && res.data) {
+                currentConvertedData = res.data;
+                renderResultsView(res.data);
+            }
+        } catch (e) {
+            console.error("即時換算錯誤:", e);
+        }
+    }
+
+    function renderResultsView(data) {
+        // 更新統計指標
+        document.getElementById("statTotal").textContent = data.total_count;
+        document.getElementById("statSuccess").textContent = data.success_count;
+        document.getElementById("statMissing").textContent = data.missing_count;
+
+        // 計算各基質數量
+        const waterCount = data.items.filter(it => it.sample_type.includes("水")).length;
+        const soilCount = data.items.filter(it => it.sample_type.includes("土")).length;
+        const foodCount = data.items.filter(it => it.sample_type.includes("食")).length;
+
+        document.getElementById("countAll").textContent = data.total_count;
+        document.getElementById("countWater").textContent = waterCount;
+        document.getElementById("countSoil").textContent = soilCount;
+        document.getElementById("countFood").textContent = foodCount;
+
+        renderFilteredResultTable();
+    }
+
+    function setFilter(type, btn) {
+        currentFilter = type;
+        document.querySelectorAll(".filter-tab").forEach(b => {
+            b.className = "filter-tab px-3 py-1 rounded-md text-slate-600 hover:text-indigo-600";
+        });
+        btn.className = "filter-tab px-3 py-1 rounded-md bg-white text-indigo-700 shadow-xs font-semibold";
+        renderFilteredResultTable();
+    }
+
+    function renderFilteredResultTable() {
+        if (!currentConvertedData) return;
+        const tbody = document.getElementById("resultTableBody");
+        tbody.innerHTML = "";
+
+        const filtered = currentConvertedData.items.filter(it => {
+            if (currentFilter === 'all') return true;
+            return it.sample_type.includes(currentFilter);
+        });
+
+        filtered.forEach((it, idx) => {
+            const tr = document.createElement("tr");
+            tr.className = "hover:bg-slate-50 transition";
+
+            let concDisplay = "";
+            let statusBadge = "";
+
+            if (it.status === "normal") {
+                concDisplay = `<span class="font-mono font-bold text-indigo-700 text-sm">${it.report_concentration.toFixed(3)}</span>`;
+                statusBadge = `<span class="text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-medium">✓ ${it.status_text}</span>`;
+            } else if (it.status === "missing_conc") {
+                concDisplay = `<span class="text-rose-600 font-bold bg-rose-50 px-2 py-0.5 rounded border border-rose-200">缺失 (待補)</span>`;
+                statusBadge = `<span class="text-[11px] bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded font-medium">⚠️ 上機濃度空白</span>`;
+            } else if (it.status === "missing_params") {
+                concDisplay = `<span class="text-amber-600 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">缺定容/秤重</span>`;
+                statusBadge = `<span class="text-[11px] bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded font-medium">⚠️ 缺少消解參數</span>`;
+            } else {
+                concDisplay = `<span class="text-slate-600 font-mono">-</span>`;
+                statusBadge = `<span class="text-[11px] text-slate-600">${it.status_text}</span>`;
+            }
+
+            const paramInfo = it.sample_type.includes("水") 
+                ? `<span class="text-slate-600">直接進樣</span>` 
+                : `<span class="font-mono text-slate-700">${it.final_volume_ml || '-'} mL / ${it.sample_weight_g || '-'} g</span>`;
+
+            tr.innerHTML = `
+                <td class="p-2.5 font-mono font-semibold text-slate-900">${it.sample_id}</td>
+                <td class="p-2.5">
+                    <span class="px-2 py-0.5 rounded text-[11px] font-medium ${it.sample_type.includes('水') ? 'bg-blue-50 text-blue-700' : it.sample_type.includes('土') ? 'bg-amber-50 text-amber-800' : 'bg-rose-50 text-rose-700'}">
+                        ${it.sample_type}
+                    </span>
+                </td>
+                <td class="p-2.5 font-bold text-slate-800">${it.element}</td>
+                <td class="p-2.5 font-mono text-slate-600">${it.raw_concentration !== null ? it.raw_concentration : '<span class="text-rose-500 font-bold">空值</span>'} ${it.raw_unit}</td>
+                <td class="p-2.5 font-mono text-slate-600">×${it.dilution_factor}</td>
+                <td class="p-2.5 text-xs">${paramInfo}</td>
+                <td class="p-2.5 bg-indigo-50/50">${concDisplay}</td>
+                <td class="p-2.5 bg-indigo-50/50 font-bold text-indigo-900 font-mono">${it.report_unit}</td>
+                <td class="p-2.5">${statusBadge}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function handleFileUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            const resp = await fetch("/tools/units/api/upload", {
+                method: "POST",
+                body: formData
+            });
+            const res = await resp.json();
+            if (res.success && res.items) {
+                renderInputRows(res.items);
+                document.getElementById("batchTitle").value = file.name.replace(/\.[^/.]+$/, "") + "_換算批次";
+                triggerConvertAll();
+                showAlert(`已成功自 ${file.name} 載入 ${res.items.length} 筆樣品資料！`, false);
+            } else {
+                showAlert(res.error || "檔案解析失敗");
+            }
+        } catch (err) {
+            showAlert("檔案上傳發生錯誤: " + err.message);
+        }
+    }
+
+    function showAlert(msg, isError = true) {
+        const box = document.getElementById("alertBox");
+        box.className = isError
+            ? "rounded-lg p-3 text-xs font-medium border bg-rose-50 border-rose-200 text-rose-700 flex items-center space-x-2"
+            : "rounded-lg p-3 text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-700 flex items-center space-x-2";
+        box.innerHTML = `<i class="bi ${isError ? 'bi-exclamation-triangle-fill text-rose-500' : 'bi-check-circle-fill text-emerald-500'}"></i><span>${msg}</span>`;
+        box.classList.remove("hidden");
+    }
+
+    async function saveToLabDatabase() {
+        if (!currentConvertedData || currentConvertedData.items.length === 0) {
+            alert("無換算資料可供儲存！");
+            return;
+        }
+
+        const title = document.getElementById("batchTitle").value.trim() || "未命名稀釋換算批次";
+        const creator = document.getElementById("creatorName").value.trim() || "實驗室同仁";
+
+        try {
+            const resp = await fetch("/tools/units/api/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: title,
+                    creator_name: creator,
+                    parameters: { filter: currentFilter },
+                    results: currentConvertedData
+                })
+            });
+            const res = await resp.json();
+            if (res.success) {
+                const statusSpan = document.getElementById("saveStatus");
+                statusSpan.textContent = `✓ 已儲存！建立者: ${res.creator} (${res.created_at})`;
+                setTimeout(() => { statusSpan.textContent = ""; }, 5000);
+            } else {
+                alert("儲存失敗: " + (res.error || "未知錯誤"));
+            }
+        } catch (e) {
+            alert("連線儲存失敗: " + e.message);
+        }
+    }
+
+    async function downloadExcelReport() {
+        if (!currentConvertedData || currentConvertedData.items.length === 0) {
+            alert("無換算資料可匯出！");
+            return;
+        }
+        try {
+            const resp = await fetch("/tools/units/api/export", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ items: currentConvertedData.items })
+            });
+            const blob = await resp.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `Dilution_Conversion_Report_${new Date().toISOString().slice(0,10)}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        } catch (e) {
+            alert("匯出 Excel 失敗: " + e.message);
+        }
+    }
+
+    function downloadCsvTemplate() {
+        const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + 
+            "樣品編號,樣品類型,元素,上機濃度,單位,稀釋倍數,定容體積 (mL),樣品重 (g)\n" +
+            "W-101,水樣,Pb,3.42,ug/L,1,,\n" +
+            "S-201,土壤,Pb,25.6,ug/L,10,50,0.5012\n" +
+            "F-301,食品,Pb,0.62,ug/L,1,25,0.2508\n";
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "稀釋換算_標準樣品範本.csv");
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    }
+
+    function loadSharedRecord(results) {
+        if (results && results.items) {
+            const reconstructed = results.items.map(it => ({
+                sample_id: it.sample_id,
+                sample_type: it.sample_type,
+                element: it.element,
+                raw_concentration: it.raw_concentration,
+                unit: it.raw_unit,
+                dilution_factor: it.dilution_factor,
+                final_volume_ml: it.final_volume_ml,
+                sample_weight_g: it.sample_weight_g
+            }));
+            renderInputRows(reconstructed);
+            triggerConvertAll();
+            showAlert("已成功載入歷史共享批次資料！", false);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    }
+</script>
+{% endblock %}
