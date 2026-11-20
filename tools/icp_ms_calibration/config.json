@@ -1,0 +1,9 @@
+{
+  "id": "icp_ms_calibration",
+  "name": "ICP-MS 檢量線計算機",
+  "description": "支援多點標準品線性回歸擬合、決定係數 R²、斜率、截距、LOD/LOQ 計算與未知樣品濃度自動反算。",
+  "icon": "bi-graph-up",
+  "category": "光譜與儀器分析",
+  "version": "1.0.0",
+  "author": "實驗室共同維護"
+}

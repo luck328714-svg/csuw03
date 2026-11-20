@@ -1,0 +1,692 @@
+{% extends "base.html" %}
+
+{% block title %}ICP-MS 檢量線計算機 - 我的實驗室工具箱{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 頂部麵包屑與工具抬頭 -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-200 gap-4">
+        <div>
+            <div class="flex items-center space-x-2 text-xs text-slate-600 mb-1">
+                <a href="/" class="hover:text-indigo-600">首頁</a>
+                <span>/</span>
+                <span class="text-indigo-600 font-medium">光譜與儀器分析</span>
+                <span>/</span>
+                <span class="text-slate-700 font-medium">ICP-MS 檢量線計算機</span>
+            </div>
+            <h1 class="text-2xl font-bold text-slate-900 flex items-center space-x-2.5">
+                <span class="text-indigo-600"><i class="bi bi-graph-up"></i></span>
+                <span>ICP-MS 檢量線計算機</span>
+                <span class="text-xs bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-200">v1.0.0</span>
+            </h1>
+            <p class="text-xs text-slate-600 mt-1">多點標準品最小平方法線性回歸、LOD/LOQ 偵測極限計算與樣品批次濃度自動反算</p>
+        </div>
+
+        <div class="flex items-center space-x-2">
+            <button onclick="fillSampleData()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium transition flex items-center space-x-1">
+                <i class="bi bi-magic"></i>
+                <span>載入範例數據</span>
+            </button>
+            <button onclick="downloadSampleTemplate()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium transition flex items-center space-x-1">
+                <i class="bi bi-file-earmark-excel"></i>
+                <span>下載 Excel 範本</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ★ 區塊一：說明與參數設定區 (SPEC.md 標準 4 區塊之一) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center space-x-2 text-sm font-bold text-slate-900 mb-3">
+            <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">1</span>
+            <span>說明與參數設定區</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-slate-600">
+            <div class="space-y-1.5 md:col-span-2 bg-slate-50 p-4 rounded-lg border border-slate-100">
+                <p class="font-semibold text-slate-800">📌 計算原理與公式說明：</p>
+                <ul class="list-disc list-inside space-y-1 text-slate-600">
+                    <li>線性回歸模型：<code class="font-mono bg-white px-1 py-0.5 rounded border border-slate-200 text-indigo-700 font-semibold">y = ax + b</code>（$x$ 為標準品濃度，$y$ 為儀器計數 cps 訊號）。</li>
+                    <li>決定係數：<code class="font-mono bg-white px-1 py-0.5 rounded border border-slate-200 text-indigo-700 font-semibold">R² ≥ 0.995</code> 為化學儀器分析之常規允收門檻。</li>
+                    <li>極限值定義：依 IUPAC 標準，LOD = <code class="font-mono">3.3 × sy / slope</code>，LOQ = <code class="font-mono">10 × sy / slope</code>。</li>
+                </ul>
+            </div>
+
+            <div class="bg-indigo-50/50 p-4 rounded-lg border border-indigo-100 space-y-3">
+                <p class="font-semibold text-indigo-900">⚙️ 回歸參數設定：</p>
+                <label class="flex items-center space-x-2 cursor-pointer">
+                    <input type="checkbox" id="forceZeroCheck" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span class="text-xs text-slate-700 font-medium">強制檢量線通過原點 (y = ax)</span>
+                </label>
+                <div>
+                    <label class="block text-[11px] text-slate-600 mb-1">本次分析標題 (供全實驗室共享庫辨識)：</label>
+                    <input type="text" id="analysisTitle" placeholder="例如：20261120_水樣鉛鎘檢量線"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-indigo-500 bg-white">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ★ 區塊二：數據輸入區 (SPEC.md 標準 4 區塊之二) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">2</span>
+                <span>數據輸入區（支援手動填寫、Excel 複製貼上與檔案上傳）</span>
+            </div>
+            <!-- Excel 上傳按鈕 -->
+            <label class="cursor-pointer text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 px-3 py-1.5 rounded-lg font-medium transition flex items-center space-x-1.5">
+                <i class="bi bi-cloud-arrow-up"></i>
+                <span>上傳 Excel/CSV 檔案自動帶入</span>
+                <input type="file" id="fileUploader" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event)">
+            </label>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- 標準品輸入表格 -->
+            <div class="border border-slate-200 rounded-lg p-3 bg-slate-50/50">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-slate-800 flex items-center space-x-1">
+                        <i class="bi bi-bullseye text-indigo-600"></i>
+                        <span>標準品數據（至少 3 點）</span>
+                    </span>
+                    <button onclick="addStandardRow()" class="text-[11px] bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2 py-0.5 rounded font-medium border border-indigo-200">
+                        + 新增一列
+                    </button>
+                </div>
+                <div class="max-h-60 overflow-y-auto border border-slate-200 rounded bg-white">
+                    <table class="w-full text-xs text-left" id="standardsTable">
+                        <thead class="bg-slate-100 text-slate-600 font-semibold sticky top-0">
+                            <tr>
+                                <th class="p-2 w-12 text-center">序號</th>
+                                <th class="p-2">標準濃度 (ppb 或 ppm)</th>
+                                <th class="p-2">儀器訊號 (cps)</th>
+                                <th class="p-2 w-10 text-center">刪除</th>
+                            </tr>
+                        </thead>
+                        <tbody id="standardsBody" class="divide-y divide-slate-100">
+                            <!-- 動態列 -->
+                        </tbody>
+                    </table>
+                </div>
+                <p class="text-[10px] text-slate-600 mt-1.5">提示：可直接從 Excel 複製兩欄數據後在此頁面按 Ctrl+V 貼入。</p>
+            </div>
+
+            <!-- 未知樣品輸入表格 (選填) -->
+            <div class="border border-slate-200 rounded-lg p-3 bg-slate-50/50">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-bold text-slate-800 flex items-center space-x-1">
+                        <i class="bi bi-eyedropper text-indigo-600"></i>
+                        <span>待測未知樣品（自動反算濃度，選填）</span>
+                    </span>
+                    <button onclick="addUnknownRow()" class="text-[11px] bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2 py-0.5 rounded font-medium border border-indigo-200">
+                        + 新增樣品
+                    </button>
+                </div>
+                <div class="max-h-60 overflow-y-auto border border-slate-200 rounded bg-white">
+                    <table class="w-full text-xs text-left" id="unknownsTable">
+                        <thead class="bg-slate-100 text-slate-600 font-semibold sticky top-0">
+                            <tr>
+                                <th class="p-2">樣品編號</th>
+                                <th class="p-2">儀器訊號 (cps)</th>
+                                <th class="p-2 w-20">稀釋倍率</th>
+                                <th class="p-2 w-10 text-center">刪除</th>
+                            </tr>
+                        </thead>
+                        <tbody id="unknownsBody" class="divide-y divide-slate-100">
+                            <!-- 動態樣品列 -->
+                        </tbody>
+                    </table>
+                </div>
+                <p class="text-[10px] text-slate-600 mt-1.5">稀釋倍率預設為 1.0；若已預先稀釋 10 倍請輸入 10。</p>
+            </div>
+        </div>
+
+        <div class="flex justify-end pt-2">
+            <button onclick="runCalculation()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg text-sm font-semibold shadow-sm transition flex items-center space-x-2">
+                <i class="bi bi-play-circle-fill"></i>
+                <span>立即進行擬合計算</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 錯誤或警示提示框 -->
+    <div id="alertBox" class="hidden rounded-lg p-4 text-xs font-medium border"></div>
+
+    <!-- ★ 區塊三：計算與圖表呈現區 (SPEC.md 標準 4 區塊之三) -->
+    <div id="resultsContainer" class="hidden space-y-6">
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-5">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">3</span>
+                    <span>計算與可視化圖表呈現區</span>
+                </div>
+                <div id="r2Badge" class="text-xs px-2.5 py-1 rounded font-mono font-bold"></div>
+            </div>
+
+            <!-- 關鍵指標卡片 -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center">
+                    <span class="text-[10px] text-slate-600 block">回歸方程式</span>
+                    <span class="text-xs font-bold text-indigo-700 font-mono mt-0.5 block" id="valFormula">-</span>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center">
+                    <span class="text-[10px] text-slate-600 block">決定係數 (R²)</span>
+                    <span class="text-sm font-bold text-slate-900 font-mono mt-0.5 block" id="valR2">-</span>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center">
+                    <span class="text-[10px] text-slate-600 block">斜率 (Slope, a)</span>
+                    <span class="text-sm font-bold text-slate-900 font-mono mt-0.5 block" id="valSlope">-</span>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center">
+                    <span class="text-[10px] text-slate-600 block">截距 (Intercept, b)</span>
+                    <span class="text-sm font-bold text-slate-900 font-mono mt-0.5 block" id="valIntercept">-</span>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center">
+                    <span class="text-[10px] text-slate-600 block">偵測極限 (LOD)</span>
+                    <span class="text-sm font-bold text-emerald-600 font-mono mt-0.5 block" id="valLOD">-</span>
+                </div>
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-center">
+                    <span class="text-[10px] text-slate-600 block">定量極限 (LOQ)</span>
+                    <span class="text-sm font-bold text-emerald-700 font-mono mt-0.5 block" id="valLOQ">-</span>
+                </div>
+            </div>
+
+            <!-- 圖表區與樣品結果區 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                <!-- 檢量線 Chart.js 圖表 -->
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold text-slate-800">檢量線回歸擬合圖</span>
+                        <span class="text-[10px] text-slate-600">藍點：標準品，紅虛線：擬合趨勢線</span>
+                    </div>
+                    <div class="relative h-64 w-full">
+                        <canvas id="calibrationChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 待測樣品濃度反算結果列表 -->
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-4">
+                    <span class="text-xs font-bold text-slate-800 mb-2 block">未知樣品濃度反算結果</span>
+                    <div class="max-h-64 overflow-y-auto border border-slate-200 rounded bg-white">
+                        <table class="w-full text-xs text-left" id="unknownsResultTable">
+                            <thead class="bg-slate-100 text-slate-600 font-semibold sticky top-0">
+                                <tr>
+                                    <th class="p-2">樣品編號</th>
+                                    <th class="p-2">原始訊號</th>
+                                    <th class="p-2">稀釋</th>
+                                    <th class="p-2">計算濃度</th>
+                                    <th class="p-2">備註狀態</th>
+                                </tr>
+                            </thead>
+                            <tbody id="unknownsResultBody" class="divide-y divide-slate-100">
+                                <!-- 動態填入 -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ★ 區塊四：儲存與匯出操作區 (SPEC.md 標準 4 區塊之四) -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900 mb-4">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">4</span>
+                <span>儲存至實驗室共享資料庫與報表匯出</span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-center space-x-2 w-full sm:w-auto">
+                    <button onclick="saveToLabDatabase()" class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition flex items-center justify-center space-x-1.5">
+                        <i class="bi bi-cloud-check-fill"></i>
+                        <span>儲存至實驗室共享紀錄庫</span>
+                    </button>
+                    <span id="saveStatus" class="text-xs font-medium text-emerald-600"></span>
+                </div>
+
+                <div class="flex items-center space-x-2 w-full sm:w-auto">
+                    <button onclick="downloadExcelReport()" class="w-full sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 transition flex items-center justify-center space-x-1.5">
+                        <i class="bi bi-file-earmark-spreadsheet-fill text-emerald-600"></i>
+                        <span>匯出 Excel 報表</span>
+                    </button>
+                    <button onclick="downloadChartImage()" class="w-full sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 transition flex items-center justify-center space-x-1.5">
+                        <i class="bi bi-image-fill text-indigo-600"></i>
+                        <span>下載圖表 PNG</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 歷史全實驗室共享紀錄列表 (符合 SPEC.md 全實驗室共享規範) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                <i class="bi bi-people-fill text-indigo-600"></i>
+                <span>全實驗室歷史 ICP-MS 檢量線共享庫</span>
+            </span>
+            <span class="text-[11px] text-slate-600">所有同仁皆可查閱與重用</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100/50 text-slate-600 font-semibold border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-2.5">標題</th>
+                        <th class="px-5 py-2.5">建立同仁</th>
+                        <th class="px-5 py-2.5">建立時間</th>
+                        <th class="px-5 py-2.5">方程式</th>
+                        <th class="px-5 py-2.5">R²</th>
+                        <th class="px-5 py-2.5 text-right">操作</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% if records %}
+                        {% for r in records %}
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="px-5 py-2.5 font-semibold text-slate-800">{{ r.title }}</td>
+                            <td class="px-5 py-2.5">{{ r.creator_name }}</td>
+                            <td class="px-5 py-2.5 text-slate-600">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td class="px-5 py-2.5 font-mono text-indigo-600">{{ r.results.get('formula', '-') if r.results else '-' }}</td>
+                            <td class="px-5 py-2.5 font-mono">{{ r.results.get('r_squared', '-') if r.results else '-' }}</td>
+                            <td class="px-5 py-2.5 text-right">
+                                <button onclick='loadSharedRecord({{ r.parameters | tojson }}, {{ r.results | tojson }})'
+                                    class="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded border border-indigo-200 font-medium">
+                                    帶入資料
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="px-5 py-6 text-center text-slate-600">
+                                尚無歷史共享紀錄，完成計算後點擊「儲存至實驗室共享紀錄庫」即可分享給同仁！
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let myChart = null;
+    let latestCalcResult = null;
+
+    // 初始化標準品預設列
+    window.addEventListener("DOMContentLoaded", () => {
+        addStandardRow(0, 105);
+        addStandardRow(1, 1250);
+        addStandardRow(5, 5980);
+        addStandardRow(10, 11890);
+        addStandardRow(20, 23750);
+
+        addUnknownRow("Water-A", 4800, 1.0);
+        addUnknownRow("Soil-Digest-1", 18500, 10.0);
+    });
+
+    function addStandardRow(conc = "", sig = "") {
+        const tbody = document.getElementById("standardsBody");
+        const idx = tbody.children.length + 1;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td class="p-2 text-center text-slate-600 font-mono row-idx">${idx}</td>
+            <td class="p-2"><input type="number" step="any" value="${conc}" placeholder="濃度" class="std-conc w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500"></td>
+            <td class="p-2"><input type="number" step="any" value="${sig}" placeholder="訊號 cps" class="std-sig w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500"></td>
+            <td class="p-2 text-center"><button onclick="deleteRow(this)" class="text-rose-500 hover:text-rose-700 text-xs"><i class="bi bi-trash"></i></button></td>
+        `;
+        tbody.appendChild(tr);
+        refreshRowIndices();
+    }
+
+    function addUnknownRow(sampleId = "", sig = "", df = 1.0) {
+        const tbody = document.getElementById("unknownsBody");
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+            <td class="p-2"><input type="text" value="${sampleId}" placeholder="樣品編號" class="unk-id w-full p-1 border border-slate-200 rounded text-xs focus:ring-1 focus:ring-indigo-500"></td>
+            <td class="p-2"><input type="number" step="any" value="${sig}" placeholder="訊號 cps" class="unk-sig w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500"></td>
+            <td class="p-2"><input type="number" step="any" value="${df}" placeholder="倍率" class="unk-df w-full p-1 border border-slate-200 rounded font-mono text-xs focus:ring-1 focus:ring-indigo-500"></td>
+            <td class="p-2 text-center"><button onclick="deleteRow(this)" class="text-rose-500 hover:text-rose-700 text-xs"><i class="bi bi-trash"></i></button></td>
+        `;
+        tbody.appendChild(tr);
+    }
+
+    function deleteRow(btn) {
+        btn.closest("tr").remove();
+        refreshRowIndices();
+    }
+
+    function refreshRowIndices() {
+        document.querySelectorAll("#standardsBody tr").forEach((tr, i) => {
+            const idxCell = tr.querySelector(".row-idx");
+            if (idxCell) idxCell.textContent = i + 1;
+        });
+    }
+
+    function fillSampleData() {
+        document.getElementById("standardsBody").innerHTML = "";
+        document.getElementById("unknownsBody").innerHTML = "";
+        
+        const sampleStandards = [
+            [0.0, 110],
+            [0.5, 620],
+            [1.0, 1190],
+            [5.0, 5840],
+            [10.0, 11720],
+            [25.0, 29150]
+        ];
+        sampleStandards.forEach(s => addStandardRow(s[0], s[1]));
+
+        addUnknownRow("GroundWater-01", 3450, 1.0);
+        addUnknownRow("Effluent-Sample", 24500, 5.0);
+        document.getElementById("analysisTitle").value = "標準示範_ICP-MS鉛元素檢量線";
+    }
+
+    function showAlert(msg, isError = true) {
+        const box = document.getElementById("alertBox");
+        box.className = isError
+            ? "rounded-lg p-3 text-xs font-medium border bg-rose-50 border-rose-200 text-rose-700 flex items-center space-x-2"
+            : "rounded-lg p-3 text-xs font-medium border bg-emerald-50 border-emerald-200 text-emerald-700 flex items-center space-x-2";
+        box.innerHTML = `<i class="bi ${isError ? 'bi-exclamation-triangle-fill text-rose-500' : 'bi-check-circle-fill text-emerald-500'}"></i><span>${msg}</span>`;
+        box.classList.remove("hidden");
+    }
+
+    function hideAlert() {
+        document.getElementById("alertBox").classList.add("hidden");
+    }
+
+    async function runCalculation() {
+        hideAlert();
+        const stdRows = document.querySelectorAll("#standardsBody tr");
+        const standards = [];
+        for (const tr of stdRows) {
+            const c = tr.querySelector(".std-conc").value.trim();
+            const s = tr.querySelector(".std-sig").value.trim();
+            if (c !== "" && s !== "") {
+                standards.push({ concentration: parseFloat(c), signal: parseFloat(s) });
+            }
+        }
+
+        if (standards.length < 3) {
+            showAlert("建立檢量線至少需要輸入 3 組完整的標準品濃度與訊號！");
+            return;
+        }
+
+        const unkRows = document.querySelectorAll("#unknownsBody tr");
+        const unknowns = [];
+        for (const tr of unkRows) {
+            const id = tr.querySelector(".unk-id").value.trim() || "Unknown";
+            const s = tr.querySelector(".unk-sig").value.trim();
+            const df = tr.querySelector(".unk-df").value.trim() || "1.0";
+            if (s !== "") {
+                unknowns.push({ sample_id: id, signal: parseFloat(s), dilution_factor: parseFloat(df) });
+            }
+        }
+
+        const forceZero = document.getElementById("forceZeroCheck").checked;
+
+        try {
+            const resp = await fetch("/tools/icp_ms_calibration/api/calculate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    standards: standards,
+                    unknowns: unknowns,
+                    force_zero: forceZero
+                })
+            });
+            const res = await resp.json();
+            if (!res.success) {
+                showAlert(res.error || "計算失敗，請檢查輸入數值！");
+                return;
+            }
+            latestCalcResult = res.data;
+            renderResults(res.data);
+        } catch (err) {
+            showAlert("連線伺服器異常: " + err.message);
+        }
+    }
+
+    function renderResults(data) {
+        document.getElementById("resultsContainer").classList.remove("hidden");
+
+        // 指標數值填入
+        document.getElementById("valFormula").textContent = data.formula;
+        document.getElementById("valR2").textContent = data.r_squared;
+        document.getElementById("valSlope").textContent = data.slope;
+        document.getElementById("valIntercept").textContent = data.intercept;
+        document.getElementById("valLOD").textContent = data.lod;
+        document.getElementById("valLOQ").textContent = data.loq;
+
+        // R² 警示狀態
+        const r2Badge = document.getElementById("r2Badge");
+        if (data.r_squared >= 0.995) {
+            r2Badge.className = "text-xs px-2.5 py-1 rounded font-mono font-bold bg-emerald-100 text-emerald-800 border border-emerald-300";
+            r2Badge.innerHTML = `<i class="bi bi-check2-circle mr-1"></i>線性優良 (R² ≥ 0.995)`;
+        } else {
+            r2Badge.className = "text-xs px-2.5 py-1 rounded font-mono font-bold bg-amber-100 text-amber-800 border border-amber-300";
+            r2Badge.innerHTML = `<i class="bi bi-exclamation-triangle mr-1"></i>注意：R² < 0.995`;
+        }
+
+        // 渲染未知樣品結果表格
+        const tbody = document.getElementById("unknownsResultBody");
+        tbody.innerHTML = "";
+        if (data.unknowns && data.unknowns.length > 0) {
+            data.unknowns.forEach(u => {
+                let note = '<span class="text-emerald-600 font-medium">正常定量區間</span>';
+                if (u.is_below_lod) {
+                    note = '<span class="text-rose-600 font-bold bg-rose-50 px-1 py-0.5 rounded">&lt; LOD (未檢出)</span>';
+                } else if (u.is_below_loq) {
+                    note = '<span class="text-amber-600 font-semibold bg-amber-50 px-1 py-0.5 rounded">&lt; LOQ (可定性無法定量)</span>';
+                }
+
+                const tr = document.createElement("tr");
+                tr.innerHTML = `
+                    <td class="p-2 font-medium text-slate-800">${u.sample_id}</td>
+                    <td class="p-2 font-mono">${u.raw_signal}</td>
+                    <td class="p-2 font-mono">${u.dilution_factor}</td>
+                    <td class="p-2 font-mono font-bold text-indigo-700">${u.final_conc}</td>
+                    <td class="p-2">${note}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        } else {
+            tbody.innerHTML = `<tr><td colspan="5" class="p-3 text-center text-slate-600">無待測樣品數據</td></tr>`;
+        }
+
+        // 繪製 Chart.js 檢量線
+        renderChart(data);
+
+        // 捲動至結果區
+        document.getElementById("resultsContainer").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function renderChart(data) {
+        const ctx = document.getElementById("calibrationChart").getContext("2d");
+        if (myChart) {
+            myChart.destroy();
+        }
+
+        const scatterPoints = data.standards.map(s => ({ x: s.concentration, y: s.signal }));
+        const minX = Math.min(...data.standards.map(s => s.concentration));
+        const maxX = Math.max(...data.standards.map(s => s.concentration));
+        
+        // 趨勢線端點
+        const linePoints = [
+            { x: minX, y: (data.slope * minX + data.intercept) },
+            { x: maxX, y: (data.slope * maxX + data.intercept) }
+        ];
+
+        myChart = new Chart(ctx, {
+            type: "scatter",
+            data: {
+                datasets: [
+                    {
+                        label: "標準品數據點",
+                        data: scatterPoints,
+                        backgroundColor: "#4f46e5",
+                        borderColor: "#4338ca",
+                        pointRadius: 6,
+                        pointHoverRadius: 8
+                    },
+                    {
+                        label: "擬合趨勢線 (" + data.formula + ")",
+                        data: linePoints,
+                        type: "line",
+                        borderColor: "#ef4444",
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        fill: false,
+                        pointRadius: 0
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: "top", labels: { font: { size: 11 } } },
+                    tooltip: {
+                        callbacks: {
+                            label: (ctx) => `濃度: ${ctx.parsed.x}, 訊號: ${ctx.parsed.y} cps`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        type: "linear",
+                        title: { display: true, text: "標準濃度 (ppb / ppm)", font: { weight: "bold", size: 11 } }
+                    },
+                    y: {
+                        title: { display: true, text: "儀器訊號強度 (cps)", font: { weight: "bold", size: 11 } }
+                    }
+                }
+            }
+        });
+    }
+
+    async function saveToLabDatabase() {
+        if (!latestCalcResult) {
+            alert("請先執行擬合計算再儲存！");
+            return;
+        }
+        const title = document.getElementById("analysisTitle").value.trim() || "未命名 ICP-MS 檢量線";
+        try {
+            const resp = await fetch("/tools/icp_ms_calibration/api/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: title,
+                    parameters: {
+                        force_zero: document.getElementById("forceZeroCheck").checked
+                    },
+                    results: latestCalcResult
+                })
+            });
+            const res = await resp.json();
+            if (res.success) {
+                const statusSpan = document.getElementById("saveStatus");
+                statusSpan.textContent = `✓ 已儲存！建立者: ${res.creator} (${res.created_at})`;
+                setTimeout(() => { statusSpan.textContent = ""; }, 5000);
+            } else {
+                alert("儲存失敗: " + (res.detail || "未知錯誤"));
+            }
+        } catch (e) {
+            alert("儲存錯誤: " + e.message);
+        }
+    }
+
+    async function downloadExcelReport() {
+        if (!latestCalcResult) {
+            alert("請先完成計算再匯出報表！");
+            return;
+        }
+        try {
+            const resp = await fetch("/tools/icp_ms_calibration/api/export", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(latestCalcResult)
+            });
+            const blob = await resp.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `ICP_MS_Calibration_Report_${new Date().toISOString().slice(0,10)}.xlsx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+        } catch (err) {
+            alert("下載 Excel 失敗: " + err.message);
+        }
+    }
+
+    function downloadChartImage() {
+        if (!myChart) {
+            alert("尚未產生圖表！");
+            return;
+        }
+        const imgUrl = myChart.toBase64Image();
+        const a = document.createElement("a");
+        a.href = imgUrl;
+        a.download = `ICP_MS_Calibration_Chart_${new Date().toISOString().slice(0,10)}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+
+    function downloadSampleTemplate() {
+        const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + 
+            "標準濃度(ppb),儀器訊號(cps)\n0.0,100\n1.0,1200\n5.0,5900\n10.0,11800\n20.0,23500\n";
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "ICP_MS_範本檔案.csv");
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    }
+
+    async function handleFileUpload(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append("file", file);
+
+        try {
+            const resp = await fetch("/tools/icp_ms_calibration/api/upload", {
+                method: "POST",
+                body: formData
+            });
+            const res = await resp.json();
+            if (res.success && res.standards) {
+                document.getElementById("standardsBody").innerHTML = "";
+                res.standards.forEach(s => addStandardRow(s.concentration, s.signal));
+                showAlert(`成功自 ${file.name} 載入 ${res.standards.length} 筆標準品數據！`, false);
+            } else {
+                showAlert(res.error || "檔案解析失敗");
+            }
+        } catch (err) {
+            showAlert("檔案上傳發生錯誤: " + err.message);
+        }
+    }
+
+    function loadSharedRecord(params, results) {
+        if (results && results.standards) {
+            document.getElementById("standardsBody").innerHTML = "";
+            results.standards.forEach(s => addStandardRow(s.concentration, s.signal));
+        }
+        if (results && results.unknowns) {
+            document.getElementById("unknownsBody").innerHTML = "";
+            results.unknowns.forEach(u => addUnknownRow(u.sample_id, u.raw_signal, u.dilution_factor));
+        }
+        if (params && params.force_zero !== undefined) {
+            document.getElementById("forceZeroCheck").checked = params.force_zero;
+        }
+        showAlert("已成功自共享庫載入該筆紀錄之標準品與樣品數值，可直接修改或重新計算！", false);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+</script>
+{% endblock %}
