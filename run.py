@@ -35,8 +35,8 @@ app = FastAPI(
 
 # 3. 掛載靜態資源目錄 (若有自訂檔案)
 static_dir = Path(__file__).resolve().parent / "static"
-static_dir.mkdir(exist_ok=True)
-app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+if static_dir.exists():
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
 # 4. 註冊身分驗證路由 (登入、註冊、登出、管理員帳號管理)
 app.include_router(auth_router)
