@@ -90,5 +90,189 @@
     </footer>
 
     {% block scripts %}{% endblock %}
+
+    {% set floating_user = user or (request.state.current_user if request and request.state and request.state.current_user is defined else none) %}
+    {% if floating_user %}
+    <!-- 全站右下角「實驗室小助手」浮動聊天氣泡 -->
+    <div id="labAssistantRoot" class="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+        <!-- 聊天視窗 -->
+        <div id="labAssistantPanel" class="hidden mb-3 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col" style="max-height: 75vh;">
+            <div class="bg-indigo-900 text-white px-4 py-3 flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <span class="text-lg">🤖</span>
+                    <div>
+                        <p class="text-xs font-bold leading-tight">實驗室小助手</p>
+                        <p id="assistantPathHint" class="text-[10px] text-indigo-200 font-mono truncate max-w-[170px]"></p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button type="button" onclick="clearAssistantChat()" class="text-[11px] bg-indigo-800 hover:bg-indigo-700 px-2 py-1 rounded text-indigo-100 transition">
+                        清除對話
+                    </button>
+                    <button type="button" onclick="toggleAssistantPanel()" class="text-indigo-200 hover:text-white p-1">
+                        <i class="bi bi-x-lg text-xs"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 訊息區 -->
+            <div id="assistantMessages" class="flex-1 overflow-y-auto p-3 space-y-2.5 bg-slate-50 text-xs" style="min-height: 240px; max-height: 46vh;"></div>
+
+            <!-- 一鍵快速提問 -->
+            <div class="px-3 py-2 bg-white border-t border-slate-100 flex flex-wrap gap-1.5">
+                <button type="button" onclick="sendQuickQuestion('這個工具怎麼用？')" class="text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full border border-indigo-200 transition">
+                    這個工具怎麼用？
+                </button>
+                <button type="button" onclick="sendQuickQuestion('支援哪些檔案與欄位格式？')" class="text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full border border-indigo-200 transition">
+                    支援哪些檔案格式？
+                </button>
+                <button type="button" onclick="sendQuickQuestion('計算公式與異常警示怎麼看？')" class="text-[11px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-2.5 py-1 rounded-full border border-indigo-200 transition">
+                    公式與警示怎麼看？
+                </button>
+            </div>
+
+            <!-- 輸入框 -->
+            <form onsubmit="submitAssistantForm(event)" class="p-2.5 bg-white border-t border-slate-200 flex items-center space-x-2">
+                <input id="assistantInput" type="text" maxlength="1500" placeholder="輸入問題，例如：ND=1/2 DL 是什麼？"
+                    class="flex-1 text-xs px-3 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <button id="assistantSendBtn" type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center">
+                    <i class="bi bi-send-fill"></i>
+                </button>
+            </form>
+        </div>
+
+        <!-- 浮動開啟按鈕 -->
+        <button type="button" onclick="toggleAssistantPanel()"
+            class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 rounded-full shadow-lg hover:shadow-xl transition flex items-center space-x-2 text-xs font-bold border-2 border-white">
+            <span class="text-base">🤖</span>
+            <span>實驗室小助手</span>
+        </button>
+    </div>
+
+    <script>
+        (function () {
+            const STORAGE_KEY = "lab_assistant_history_v1";
+
+            function esc(str) {
+                return String(str || "")
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;");
+            }
+
+            function loadHistory() {
+                try {
+                    return JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "[]");
+                } catch {
+                    return [];
+                }
+            }
+
+            function saveHistory(list) {
+                try {
+                    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(-20)));
+                } catch {}
+            }
+
+            function renderMessages() {
+                const box = document.getElementById("assistantMessages");
+                if (!box) return;
+                const hist = loadHistory();
+                if (!hist.length) {
+                    box.innerHTML = `
+                        <div class="bg-white border border-slate-200 rounded-xl p-3 text-slate-700 leading-relaxed">
+                            嗨！我是<strong>實驗室小助手</strong> 👋<br>
+                            你可以點下面的快捷問題，或直接問我「這個工具怎麼用」、「欄位怎麼填」或一般化學分析問題喔！
+                        </div>`;
+                    return;
+                }
+                box.innerHTML = hist.map(item => {
+                    const isUser = item.role === "user";
+                    const cls = isUser
+                        ? "ml-8 bg-indigo-600 text-white rounded-2xl rounded-br-sm px-3 py-2"
+                        : "mr-6 bg-white border border-slate-200 text-slate-800 rounded-2xl rounded-bl-sm px-3 py-2 whitespace-pre-wrap leading-relaxed";
+                    return `<div class="${cls}">${esc(item.content)}</div>`;
+                }).join("");
+                box.scrollTop = box.scrollHeight;
+            }
+
+            window.toggleAssistantPanel = function () {
+                const panel = document.getElementById("labAssistantPanel");
+                const hint = document.getElementById("assistantPathHint");
+                if (!panel) return;
+                panel.classList.toggle("hidden");
+                if (hint) hint.textContent = `目前頁面：${window.location.pathname}`;
+                renderMessages();
+            };
+
+            window.clearAssistantChat = function () {
+                sessionStorage.removeItem(STORAGE_KEY);
+                renderMessages();
+            };
+
+            window.sendQuickQuestion = function (text) {
+                const input = document.getElementById("assistantInput");
+                if (!input) return;
+                input.value = text;
+                submitAssistantMessage(text);
+            };
+
+            window.submitAssistantForm = function (e) {
+                e.preventDefault();
+                const input = document.getElementById("assistantInput");
+                if (!input) return;
+                const text = input.value.trim();
+                if (!text) return;
+                submitAssistantMessage(text);
+            };
+
+            async function submitAssistantMessage(text) {
+                const input = document.getElementById("assistantInput");
+                const btn = document.getElementById("assistantSendBtn");
+                const hist = loadHistory();
+                hist.push({ role: "user", content: text });
+                saveHistory(hist);
+                if (input) input.value = "";
+                renderMessages();
+
+                if (btn) btn.disabled = true;
+                const box = document.getElementById("assistantMessages");
+                if (box) {
+                    const loading = document.createElement("div");
+                    loading.id = "assistantLoadingBubble";
+                    loading.className = "mr-6 bg-white border border-slate-200 text-slate-500 rounded-2xl px-3 py-2 italic";
+                    loading.textContent = "小助手思考中...";
+                    box.appendChild(loading);
+                    box.scrollTop = box.scrollHeight;
+                }
+
+                try {
+                    const resp = await fetch("/api/assistant/chat", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            message: text,
+                            current_path: window.location.pathname,
+                            history: hist.slice(0, -1)
+                        })
+                    });
+                    const res = await resp.json();
+                    const reply = res.success ? res.reply : (res.error || "抱歉，目前無法取得回覆。");
+                    const updated = loadHistory();
+                    updated.push({ role: "assistant", content: reply });
+                    saveHistory(updated);
+                } catch {
+                    const updated = loadHistory();
+                    updated.push({ role: "assistant", content: "連線發生問題，請稍後再試。" });
+                    saveHistory(updated);
+                } finally {
+                    if (btn) btn.disabled = false;
+                    renderMessages();
+                }
+            }
+        })();
+    </script>
+    {% endif %}
 </body>
 </html>

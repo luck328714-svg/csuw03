@@ -21,6 +21,7 @@ from database.connection import init_db, get_db, SessionLocal
 from database.models import ToolRecord
 from auth.routes import router as auth_router
 from auth.service import get_current_user_from_request
+from assistant.routes import router as assistant_router
 from tools import load_and_register_tools, get_registered_tools
 
 # 1. 初始化資料庫資料表 (SQLite)
@@ -40,6 +41,7 @@ if static_dir.exists():
 
 # 4. 註冊身分驗證路由 (登入、註冊、登出、管理員帳號管理)
 app.include_router(auth_router)
+app.include_router(assistant_router)
 
 # 4.1 全站登入守門員：未登入或被停用者一律導向登入頁
 PUBLIC_PATHS = {"/login", "/register", "/logout"}
