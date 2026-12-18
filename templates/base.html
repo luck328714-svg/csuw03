@@ -28,11 +28,25 @@
                 <span class="text-xs bg-indigo-700 text-indigo-100 px-2.5 py-0.5 rounded-full font-mono">v1.0.0</span>
             </div>
 
-            <div class="flex items-center space-x-4">
-                <div class="flex items-center space-x-2 bg-indigo-800/80 px-3 py-1.5 rounded-lg border border-indigo-700 text-xs text-indigo-200">
-                    <i class="bi bi-lightning-charge-fill text-amber-300"></i>
-                    <span>免登入 &bull; 即開即用</span>
-                </div>
+            <div class="flex items-center space-x-3">
+                {% set active_user = user or (request.state.current_user if request and request.state and request.state.current_user is defined else none) %}
+                {% if active_user %}
+                    {% if active_user.role == 'admin' %}
+                    <a href="/admin/users" class="flex items-center space-x-1.5 bg-amber-500 hover:bg-amber-600 text-slate-900 px-3 py-1.5 rounded-lg text-xs font-bold transition shadow-xs">
+                        <i class="bi bi-people-fill"></i>
+                        <span>帳號管理</span>
+                    </a>
+                    {% endif %}
+                    <div class="flex items-center space-x-2 bg-indigo-800/80 px-3 py-1.5 rounded-lg border border-indigo-700 text-xs text-indigo-100">
+                        <i class="bi bi-person-circle text-emerald-300"></i>
+                        <span>{{ active_user.full_name }}</span>
+                    </div>
+                    <a href="/logout" class="text-xs text-indigo-200 hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-indigo-800 transition">
+                        登出
+                    </a>
+                {% else %}
+                    <a href="/login" class="text-xs bg-indigo-700 hover:bg-indigo-600 px-3 py-1.5 rounded-lg font-medium transition">登入</a>
+                {% endif %}
             </div>
         </div>
     </header>

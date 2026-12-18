@@ -9,6 +9,8 @@ class User(Base):
     username = Column(String(50), unique=True, index=True, nullable=False)
     full_name = Column(String(100), nullable=False)
     password_hash = Column(String(255), nullable=False)
+    role = Column(String(20), default="user", nullable=False)      # admin | user
+    status = Column(String(20), default="pending", nullable=False) # active | pending | disabled
     created_at = Column(DateTime, default=datetime.utcnow)
 
 class ToolRecord(Base):

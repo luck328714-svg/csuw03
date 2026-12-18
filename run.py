@@ -12,12 +12,12 @@ if sys.platform == "win32":
                 pass
 
 from fastapi import FastAPI, Request, Depends, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from database.connection import init_db, get_db
+from database.connection import init_db, get_db, SessionLocal
 from database.models import ToolRecord
 from auth.routes import router as auth_router
 from auth.service import get_current_user_from_request
@@ -38,8 +38,32 @@ static_dir = Path(__file__).resolve().parent / "static"
 static_dir.mkdir(exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
-# 4. 註冊身分驗證路由 (登入、註冊、登出)
+# 4. 註冊身分驗證路由 (登入、註冊、登出、管理員帳號管理)
 app.include_router(auth_router)
+
+# 4.1 全站登入守門員：未登入或被停用者一律導向登入頁
+PUBLIC_PATHS = {"/login", "/register", "/logout"}
+
+
+@app.middleware("http")
+async def require_login_middleware(request: Request, call_next):
+    path = request.url.path
+    if path in PUBLIC_PATHS or path.startswith("/static"):
+        return await call_next(request)
+
+    db = SessionLocal()
+    try:
+        user = get_current_user_from_request(request, db)
+    finally:
+        db.close()
+
+    if not user:
+        if "/api/" in path:
+            return JSONResponse(status_code=401, content={"success": False, "error": "請先登入後再操作"})
+        return RedirectResponse(url="/login", status_code=status.HTTP_302_FOUND)
+
+    request.state.current_user = user
+    return await call_next(request)
 
 # 5. 自動掃描並掛載 tools/ 目錄下的所有實驗室工具
 load_and_register_tools(app)
