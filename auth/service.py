@@ -42,7 +42,7 @@ def authenticate_user(db: Session, username: str, password: str) -> Optional[Use
 def set_login_session(response: Response, user: User) -> None:
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
-        value=f"{user.id}:{user.username}:{user.full_name}",
+        value=str(user.id),
         httponly=True,
         max_age=86400 * 7,
         samesite="lax",
@@ -55,11 +55,11 @@ def clear_login_session(response: Response) -> None:
 
 def get_current_user_from_request(request: Request, db: Session) -> Optional[User]:
     session_val = request.cookies.get(SESSION_COOKIE_NAME)
-    if not session_val or ":" not in session_val:
+    if not session_val:
         return None
     try:
-        parts = session_val.split(":", 2)
-        user_id = int(parts[0])
+        user_id_str = session_val.split(":", 1)[0]
+        user_id = int(user_id_str)
         user = db.query(User).filter(User.id == user_id).first()
         if not user or user.status != "active":
             return None
