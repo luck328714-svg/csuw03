@@ -1,0 +1,9 @@
+{
+  "id": "qc",
+  "name": "QC 管制圖",
+  "description": "品管樣品（LCS / Spike / CRM）每日回收率長期監控，自動依品管類型與元素分組計算 ±2 SD / ±3 SD 管制界線、偵測連續偏移趨勢，並支援固定法規線與三工作表報表匯出。",
+  "icon": "bi-graph-up-arrow",
+  "category": "品質管制與彙整",
+  "version": "1.0.0",
+  "author": "實驗室共同維護"
+}

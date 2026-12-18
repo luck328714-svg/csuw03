@@ -1,0 +1,1158 @@
+{% extends "base.html" %}
+
+{% block title %}戴奧辛 TEQ 計算機 - 我的實驗室工具箱{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 頂部麵包屑與工具抬頭 -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-200 gap-4">
+        <div>
+            <div class="flex items-center space-x-2 text-xs text-slate-600 mb-1">
+                <a href="/" class="hover:text-indigo-600">首頁</a>
+                <span>/</span>
+                <span class="text-indigo-600 font-medium">{{ meta.category }}</span>
+                <span>/</span>
+                <span class="text-slate-700 font-medium">{{ meta.name }}</span>
+            </div>
+            <h1 class="text-2xl font-bold text-slate-900 flex items-center space-x-2.5">
+                <span class="text-indigo-600"><i class="bi {{ meta.icon }}"></i></span>
+                <span>{{ meta.name }}</span>
+                <span class="text-xs bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-200">v{{ meta.version }}</span>
+            </h1>
+            <p class="text-xs text-slate-600 mt-1">{{ meta.description }}</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="loadDemoDataset()" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg border border-indigo-200 font-medium transition flex items-center space-x-1 shadow-xs">
+                <i class="bi bi-lightning-charge-fill text-amber-500"></i>
+                <span>一鍵載入 dioxin_congeners.csv 範例</span>
+            </button>
+            <a href="/tools/teq/api/template" class="text-xs bg-white hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium transition flex items-center space-x-1 shadow-xs">
+                <i class="bi bi-download text-emerald-600"></i>
+                <span>下載標準範本 (.csv)</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- 全域提示訊息列 -->
+    <div id="alertBanner" class="hidden rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+            <i id="alertIcon" class="bi bi-info-circle-fill"></i>
+            <span id="alertText"></span>
+        </div>
+        <button onclick="hideAlert()" class="text-slate-500 hover:text-slate-700"><i class="bi bi-x-lg"></i></button>
+    </div>
+
+    <!-- ★ 區塊一：說明與參數設定區 -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">1</span>
+                <span>說明與計算參數設定區</span>
+            </div>
+            <button onclick="toggleTefDrawer()" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium flex items-center space-x-1">
+                <i class="bi bi-table"></i>
+                <span id="tefToggleText">展開／管理 TEF 標準對照表 (17 種)</span>
+            </button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs text-slate-600">
+            <!-- 原理與 ND 模式設定 -->
+            <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-3">
+                <div>
+                    <p class="font-bold text-slate-800 flex items-center space-x-1.5 mb-1">
+                        <i class="bi bi-journal-code text-indigo-600"></i>
+                        <span>計算原理與 ND 估算模式</span>
+                    </p>
+                    <p class="text-[11px] leading-relaxed text-slate-600">
+                        公式：<span class="font-mono font-semibold text-slate-800">TEQ = Σ (有效濃度 × TEF)</span>，單位 <span class="font-mono">pg TEQ/g</span>。
+                        總覽表會同時比較 <span class="font-mono">ND = 0</span>、<span class="font-mono">ND = 1/2 DL</span>、<span class="font-mono">ND = DL</span> 三種結果；下方按鈕可切換明細與圖表的主檢視模式：
+                    </p>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5" id="ndModeButtons">
+                    <button type="button" onclick="setNdMode('lower')" data-mode="lower"
+                        class="nd-mode-btn px-2 py-1.5 rounded border text-[11px] font-semibold transition">
+                        ND = 0<br><span class="text-[10px] font-normal">下限值</span>
+                    </button>
+                    <button type="button" onclick="setNdMode('middle')" data-mode="middle"
+                        class="nd-mode-btn px-2 py-1.5 rounded border text-[11px] font-semibold transition">
+                        ND = 1/2 DL<br><span class="text-[10px] font-normal">中位估算</span>
+                    </button>
+                    <button type="button" onclick="setNdMode('upper')" data-mode="upper"
+                        class="nd-mode-btn px-2 py-1.5 rounded border text-[11px] font-semibold transition">
+                        ND = DL<br><span class="text-[10px] font-normal">上限值</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 13C 回收率品管檢查設定 -->
+            <div class="bg-amber-50/60 p-4 rounded-lg border border-amber-200 space-y-3">
+                <div>
+                    <p class="font-bold text-amber-950 flex items-center space-x-1.5 mb-1">
+                        <i class="bi bi-shield-exclamation text-amber-600"></i>
+                        <span>13C 內標回收率品管檢查</span>
+                    </p>
+                    <p class="text-[11px] text-amber-900/80">
+                        超出範圍將標記為「回收率異常」警示，<strong>仍照常計入總 TEQ</strong>（只提醒、不刪數據）。
+                    </p>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] text-slate-700 font-medium mb-1">合格下限 (%)</label>
+                        <input type="number" id="recoveryMin" value="40" min="0" max="200" step="1" onchange="recalculateCurrent()"
+                            class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-indigo-500 font-mono">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] text-slate-700 font-medium mb-1">合格上限 (%)</label>
+                        <input type="number" id="recoveryMax" value="120" min="0" max="300" step="1" onchange="recalculateCurrent()"
+                            class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-indigo-500 font-mono">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 報告資訊 -->
+            <div class="bg-indigo-50/50 p-4 rounded-lg border border-indigo-100 space-y-3">
+                <p class="font-bold text-indigo-950 flex items-center space-x-1.5">
+                    <i class="bi bi-card-text text-indigo-600"></i>
+                    <span>分析紀錄資訊</span>
+                </p>
+                <div>
+                    <label class="block text-[11px] text-slate-700 mb-1">分析標題：</label>
+                    <input type="text" id="analysisTitle" placeholder="例如：20261204_環境樣品戴奧辛 TEQ 分析"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-700 mb-1">分析同仁姓名 (選填)：</label>
+                    <input type="text" id="creatorName" placeholder="例如：盈吟"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-indigo-500">
+                </div>
+            </div>
+        </div>
+
+        <!-- 可折疊之 TEF 標準表管理區 -->
+        <div id="tefDrawer" class="hidden border-t border-slate-200 pt-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center space-x-2 text-xs">
+                    <span class="font-bold text-slate-800">目前套用標準：</span>
+                    <span id="tefSourceBadge" class="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded font-medium">WHO 2005 預設 (17 種)</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <label class="cursor-pointer text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg border border-indigo-200 font-medium flex items-center space-x-1">
+                        <i class="bi bi-upload"></i>
+                        <span>上傳替換 TEF 表 (.csv/.xlsx)</span>
+                        <input type="file" id="customTefInput" accept=".csv,.xlsx,.xls" class="hidden" onchange="handleCustomTefUpload(event)">
+                    </label>
+                    <button type="button" onclick="resetDefaultTef()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium flex items-center space-x-1">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                        <span>還原 WHO 2005 預設</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2" id="tefCardsGrid"></div>
+        </div>
+    </div>
+
+    <!-- ★ 區塊二：數據輸入區 (雙模式：檔案拖曳上傳 + 網頁互動表格) -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">2</span>
+                <span>樣品檢測數據輸入區（上傳檔案或直接貼上／編輯表格）</span>
+            </div>
+            <div class="flex items-center space-x-2 text-xs">
+                <span id="rowCountBadge" class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md font-mono font-medium">目前共 0 筆資料</span>
+                <button type="button" onclick="toggleInputTable()" class="text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1">
+                    <span id="inputTableToggleText">收合輸入表格</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 檔案拖曳上傳區 -->
+        <div id="dropZone"
+            class="border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 rounded-xl p-4 text-center transition cursor-pointer"
+            onclick="document.getElementById('sampleFileInput').click()"
+            ondragover="handleDragOver(event)"
+            ondragleave="handleDragLeave(event)"
+            ondrop="handleFileDrop(event)">
+            <input type="file" id="sampleFileInput" accept=".csv,.xlsx,.xls" class="hidden" onchange="handleSampleFileSelect(event)">
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-slate-600">
+                <i class="bi bi-cloud-arrow-up text-2xl text-indigo-500"></i>
+                <div class="text-left">
+                    <p class="font-semibold text-slate-800">拖曳 CSV / Excel 樣品檔到此處，或點擊選擇檔案</p>
+                    <p class="text-[11px] text-slate-500">自動對應欄位：Sample、Congener、Conc (pg/g)、DL (pg/g)、13C Recovery (%)</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 網頁互動表格 -->
+        <div id="inputTableWrapper" class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p class="text-slate-600">
+                    💡 提示：可直接點擊下方格子修改數值，或在 Excel 複製多列資料後點進第一格按 <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded font-mono text-[10px]">Ctrl+V</kbd> 貼上。
+                </p>
+                <div class="flex items-center space-x-2">
+                    <button type="button" onclick="addEmptyRow()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-300 font-medium flex items-center space-x-1">
+                        <i class="bi bi-plus-lg"></i>
+                        <span>新增一列</span>
+                    </button>
+                    <button type="button" onclick="clearInputRows()" class="bg-white hover:bg-rose-50 text-rose-600 px-2.5 py-1.5 rounded-lg border border-rose-200 font-medium flex items-center space-x-1">
+                        <i class="bi bi-trash"></i>
+                        <span>清空表格</span>
+                    </button>
+                    <button type="button" onclick="recalculateCurrent()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded-lg font-semibold shadow-sm flex items-center space-x-1.5">
+                        <i class="bi bi-play-fill"></i>
+                        <span>立即計算 TEQ</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="border border-slate-200 rounded-lg overflow-hidden">
+                <div class="max-h-72 overflow-y-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead class="bg-slate-100 text-slate-700 font-semibold sticky top-0 z-10 border-b border-slate-200">
+                            <tr>
+                                <th class="px-3 py-2 w-10 text-center">#</th>
+                                <th class="px-3 py-2">Sample (樣品編號)</th>
+                                <th class="px-3 py-2">Congener (同源物名稱)</th>
+                                <th class="px-3 py-2">Conc (pg/g)</th>
+                                <th class="px-3 py-2">DL (pg/g)</th>
+                                <th class="px-3 py-2">13C Recovery (%)</th>
+                                <th class="px-3 py-2 w-14 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inputTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ★ 區塊三：計算結果與互動圖表區 -->
+    <div id="resultsSection" class="space-y-6 hidden">
+
+        <!-- KPI 摘要卡片 -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+                <p class="text-[11px] text-slate-500 font-medium">分析樣品數</p>
+                <p id="kpiSamples" class="text-2xl font-bold text-slate-900 font-mono mt-1">0</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+                <p class="text-[11px] text-slate-500 font-medium">同源物總筆數</p>
+                <p id="kpiRows" class="text-2xl font-bold text-indigo-700 font-mono mt-1">0</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+                <p class="text-[11px] text-slate-500 font-medium">ND 未檢出筆數</p>
+                <p id="kpiNd" class="text-2xl font-bold text-slate-700 font-mono mt-1">0</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+                <p class="text-[11px] text-slate-500 font-medium">13C 回收率異常筆數</p>
+                <p id="kpiQcAbnormal" class="text-2xl font-bold text-amber-600 font-mono mt-1">0</p>
+            </div>
+        </div>
+
+        <!-- 樣品 TEQ 總覽表 + 成分明細表 -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-6">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">3</span>
+                <span>計算結果總覽與同源物明細</span>
+            </div>
+
+            <!-- 上方：樣品 TEQ 總覽表 -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                        <i class="bi bi-bar-chart-steps text-indigo-600"></i>
+                        <span>樣品總毒性當量 (TEQ) 總覽表 — 三種 ND 算法並列比較</span>
+                    </h3>
+                    <span class="text-[11px] text-slate-500">點擊樣品列可快速篩選下方明細</span>
+                </div>
+                <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-indigo-950 text-white">
+                            <tr>
+                                <th class="px-4 py-2.5">樣品編號</th>
+                                <th class="px-4 py-2.5 text-right">ND = 0 (pg TEQ/g)</th>
+                                <th class="px-4 py-2.5 text-right bg-indigo-900">ND = 1/2 DL (pg TEQ/g)</th>
+                                <th class="px-4 py-2.5 text-right">ND = DL (pg TEQ/g)</th>
+                                <th class="px-4 py-2.5 text-center">ND 項數</th>
+                                <th class="px-4 py-2.5 text-center">13C 回收率品管</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summaryTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 下方：17 種同源物明細表 -->
+            <div class="space-y-2">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <h3 class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                        <i class="bi bi-list-check text-indigo-600"></i>
+                        <span>同源物計算明細表（目前檢視模式：<span id="detailModeBadge" class="text-indigo-700 font-mono">ND = 1/2 DL</span>）</span>
+                    </h3>
+                    <div class="flex flex-wrap items-center gap-3 text-xs">
+                        <div class="flex items-center space-x-1.5">
+                            <label class="text-slate-600">篩選樣品：</label>
+                            <select id="detailSampleFilter" onchange="renderDetailTable()"
+                                class="text-xs px-2.5 py-1 border border-slate-300 rounded bg-white">
+                                <option value="ALL">全部樣品</option>
+                            </select>
+                        </div>
+                        <label class="flex items-center space-x-1.5 cursor-pointer text-slate-700">
+                            <input type="checkbox" id="detailOnlyAbnormal" onchange="renderDetailTable()" class="rounded text-indigo-600">
+                            <span>只顯示品管／格式異常</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="overflow-x-auto border border-slate-200 rounded-lg max-h-96 overflow-y-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-slate-700 font-semibold sticky top-0 z-10 border-b border-slate-200">
+                            <tr>
+                                <th class="px-3 py-2">樣品</th>
+                                <th class="px-3 py-2">類別</th>
+                                <th class="px-3 py-2">同源物名稱</th>
+                                <th class="px-3 py-2 text-right">實測濃度 (pg/g)</th>
+                                <th class="px-3 py-2 text-right">DL (pg/g)</th>
+                                <th class="px-3 py-2 text-right">TEF</th>
+                                <th class="px-3 py-2 text-right">個別 TEQ (pg TEQ/g)</th>
+                                <th class="px-3 py-2 text-right">毒性佔比</th>
+                                <th class="px-3 py-2 text-right">13C 回收率</th>
+                                <th class="px-3 py-2 text-center">品管狀態</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 互動圖表區 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- 圖表一：各樣品總 TEQ 比較圖 -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">各樣品總 TEQ 比較長條圖</h3>
+                        <p class="text-[11px] text-slate-500">並列比較每個樣品的 Lower / Middle / Upper 總毒性 (pg TEQ/g)</p>
+                    </div>
+                    <button type="button" onclick="downloadChartPng('teqCompareChart', 'Dioxin_Sample_TEQ_Comparison.png')"
+                        class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-300 font-medium flex items-center space-x-1">
+                        <i class="bi bi-image text-indigo-600"></i>
+                        <span>下載 PNG</span>
+                    </button>
+                </div>
+                <div class="relative h-72 w-full">
+                    <canvas id="teqCompareChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 圖表二：同源物毒性貢獻分析圖 -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900">同源物毒性貢獻分析圖</h3>
+                        <p class="text-[11px] text-slate-500">查看主要致毒成分貢獻比例（依目前選定 ND 模式）</p>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <select id="contribChartSampleSelect" onchange="renderContribChart()"
+                            class="text-xs px-2 py-1 border border-slate-300 rounded bg-white">
+                            <option value="ALL_STACKED">全樣品主要成分堆疊對比</option>
+                        </select>
+                        <button type="button" onclick="downloadChartPng('teqContribChart', 'Dioxin_Congener_Contribution.png')"
+                            class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-300 font-medium flex items-center space-x-1">
+                            <i class="bi bi-image text-indigo-600"></i>
+                            <span>下載 PNG</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="relative h-72 w-full">
+                    <canvas id="teqContribChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ★ 區塊四：儲存與匯出操作區 -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">4</span>
+                <span>儲存與多工作表報表匯出</span>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-center space-x-3 w-full sm:w-auto">
+                    <button type="button" onclick="saveToLabDatabase()"
+                        class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition flex items-center justify-center space-x-1.5">
+                        <i class="bi bi-cloud-check-fill"></i>
+                        <span>儲存至實驗室共享紀錄庫</span>
+                    </button>
+                    <span id="saveStatus" class="text-xs font-medium text-emerald-700"></span>
+                </div>
+
+                <div class="flex items-center space-x-2 w-full sm:w-auto">
+                    <button type="button" onclick="downloadExcelReport()"
+                        class="w-full sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 transition flex items-center justify-center space-x-1.5 shadow-2xs">
+                        <i class="bi bi-file-earmark-spreadsheet-fill text-emerald-600"></i>
+                        <span>匯出三工作表 Excel 報表 (總覽 + 明細 + 異常與TEF)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 歷史共享紀錄庫 -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                <i class="bi bi-clock-history text-indigo-600"></i>
+                <span>全實驗室歷史戴奧辛 TEQ 分析紀錄</span>
+            </span>
+            <span class="text-[11px] text-slate-600">所有同仁皆可查閱與帶入重算</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100/60 text-slate-600 font-semibold border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-2.5">分析標題</th>
+                        <th class="px-5 py-2.5">建立同仁</th>
+                        <th class="px-5 py-2.5">建立時間</th>
+                        <th class="px-5 py-2.5">樣品數</th>
+                        <th class="px-5 py-2.5">異常警示數</th>
+                        <th class="px-5 py-2.5 text-right">操作</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% if records %}
+                        {% for r in records %}
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="px-5 py-2.5 font-semibold text-slate-800">{{ r.title }}</td>
+                            <td class="px-5 py-2.5">{{ r.creator_name }}</td>
+                            <td class="px-5 py-2.5 text-slate-600">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td class="px-5 py-2.5 font-mono">{{ r.results.get('overview', {}).get('total_samples', '-') if r.results else '-' }} 件</td>
+                            <td class="px-5 py-2.5 font-mono text-amber-700 font-semibold">{{ r.results.get('overview', {}).get('total_qc_abnormal', 0) if r.results else 0 }} 筆</td>
+                            <td class="px-5 py-2.5 text-right">
+                                <button type="button" onclick='loadSharedRecord({{ r.parameters | tojson }}, {{ r.results | tojson }}, {{ r.title | tojson }})'
+                                    class="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded border border-indigo-200 font-medium">
+                                    帶入資料
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="px-5 py-6 text-center text-slate-500">
+                                尚未有歷史共享紀錄，計算完成後點擊「儲存至實驗室共享紀錄庫」即可分享給實驗室同仁！
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const DEFAULT_TEF_TABLE = {{ default_tef | tojson }};
+    let currentTefTable = JSON.parse(JSON.stringify(DEFAULT_TEF_TABLE));
+    let currentInputRows = [];
+    let currentResult = null;
+    let currentNdMode = "middle";
+    let teqCompareChartInstance = null;
+    let teqContribChartInstance = null;
+
+    const ND_MODE_LABELS = {
+        lower: "ND = 0 (下限值)",
+        middle: "ND = 1/2 DL (中位估算)",
+        upper: "ND = DL (上限值)"
+    };
+
+    function escapeHtml(text) {
+        if (text === null || text === undefined) return "";
+        return String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function formatSig(num, digits = 4) {
+        if (num === null || num === undefined || Number.isNaN(Number(num))) return "-";
+        const n = Number(num);
+        if (n === 0) return "0";
+        if (Math.abs(n) < 0.0001) return n.toExponential(3);
+        return Number(n.toPrecision(digits)).toString();
+    }
+
+    function showAlert(msg, isError = false) {
+        const banner = document.getElementById("alertBanner");
+        const text = document.getElementById("alertText");
+        const icon = document.getElementById("alertIcon");
+        banner.classList.remove("hidden", "bg-rose-50", "border-rose-200", "text-rose-800", "bg-emerald-50", "border-emerald-200", "text-emerald-800", "bg-amber-50", "border-amber-200", "text-amber-800");
+        if (isError) {
+            banner.classList.add("bg-rose-50", "border-rose-200", "text-rose-800");
+            icon.className = "bi bi-exclamation-triangle-fill text-rose-600";
+        } else {
+            banner.classList.add("bg-emerald-50", "border-emerald-200", "text-emerald-800");
+            icon.className = "bi bi-check-circle-fill text-emerald-600";
+        }
+        text.textContent = msg;
+    }
+
+    function hideAlert() {
+        document.getElementById("alertBanner").classList.add("hidden");
+    }
+
+    // 頁面初次載入
+    window.addEventListener("DOMContentLoaded", () => {
+        updateNdModeButtons();
+        renderTefGrid();
+        loadDemoDataset();
+    });
+
+    function updateNdModeButtons() {
+        document.querySelectorAll(".nd-mode-btn").forEach(btn => {
+            const isActive = btn.dataset.mode === currentNdMode;
+            btn.classList.toggle("bg-indigo-600", isActive);
+            btn.classList.toggle("text-white", isActive);
+            btn.classList.toggle("border-indigo-600", isActive);
+            btn.classList.toggle("bg-white", !isActive);
+            btn.classList.toggle("text-slate-700", !isActive);
+            btn.classList.toggle("border-slate-300", !isActive);
+        });
+        const badge = document.getElementById("detailModeBadge");
+        if (badge) badge.textContent = ND_MODE_LABELS[currentNdMode] || currentNdMode;
+    }
+
+    function setNdMode(mode) {
+        currentNdMode = mode;
+        updateNdModeButtons();
+        if (currentResult) {
+            renderDetailTable();
+            renderContribChart();
+        }
+    }
+
+    function toggleTefDrawer() {
+        const drawer = document.getElementById("tefDrawer");
+        const txt = document.getElementById("tefToggleText");
+        const hidden = drawer.classList.toggle("hidden");
+        txt.textContent = hidden
+            ? `展開／管理 TEF 標準對照表 (${currentTefTable.length} 種)`
+            : "收合 TEF 標準對照表";
+    }
+
+    function renderTefGrid() {
+        const grid = document.getElementById("tefCardsGrid");
+        grid.innerHTML = currentTefTable.map(item => `
+            <div class="bg-slate-50 border border-slate-200 rounded-lg p-2 text-center">
+                <span class="block text-[11px] font-bold text-slate-800 truncate" title="${escapeHtml(item.congener)}">${escapeHtml(item.congener)}</span>
+                <span class="block text-xs font-mono font-semibold text-indigo-700 mt-0.5">${escapeHtml(item.tef)}</span>
+                <span class="block text-[10px] text-slate-500">${escapeHtml(item.category || "")}</span>
+            </div>
+        `).join("");
+        const drawerHidden = document.getElementById("tefDrawer").classList.contains("hidden");
+        if (drawerHidden) {
+            document.getElementById("tefToggleText").textContent = `展開／管理 TEF 標準對照表 (${currentTefTable.length} 種)`;
+        }
+    }
+
+    async function handleCustomTefUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const formData = new FormData();
+        formData.append("file", file);
+        try {
+            const resp = await fetch("/tools/teq/api/upload_tef", { method: "POST", body: formData });
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "上傳失敗");
+            currentTefTable = res.tef_table;
+            document.getElementById("tefSourceBadge").textContent = `自訂標準：${file.name} (${currentTefTable.length} 種)`;
+            renderTefGrid();
+            showAlert(`已套用自訂 TEF 標準「${file.name}」，並自動重新計算。`, false);
+            await recalculateCurrent();
+        } catch (err) {
+            showAlert(err.message, true);
+        } finally {
+            event.target.value = "";
+        }
+    }
+
+    async function resetDefaultTef() {
+        currentTefTable = JSON.parse(JSON.stringify(DEFAULT_TEF_TABLE));
+        document.getElementById("tefSourceBadge").textContent = `WHO 2005 預設 (${currentTefTable.length} 種)`;
+        renderTefGrid();
+        showAlert("已還原為 WHO 2005 預設 TEF 標準表。", false);
+        await recalculateCurrent();
+    }
+
+    function toggleInputTable() {
+        const wrapper = document.getElementById("inputTableWrapper");
+        const txt = document.getElementById("inputTableToggleText");
+        const isHidden = wrapper.classList.toggle("hidden");
+        txt.textContent = isHidden ? "展開輸入表格" : "收合輸入表格";
+    }
+
+    function renderInputTable(errorIndexMap = {}) {
+        const tbody = document.getElementById("inputTableBody");
+        document.getElementById("rowCountBadge").textContent = `目前共 ${currentInputRows.length} 筆資料`;
+
+        if (!currentInputRows.length) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="7" class="px-4 py-6 text-center text-slate-500">
+                        目前表格沒有資料。你可以點擊上方「一鍵載入範例」、拖曳上傳 CSV／Excel，或按「新增一列」開始輸入。
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        tbody.innerHTML = currentInputRows.map((row, idx) => {
+            const errMsgs = errorIndexMap[idx + 1];
+            const rowClass = errMsgs ? "bg-rose-50/70" : "hover:bg-slate-50";
+            return `
+                <tr class="${rowClass}" data-row-idx="${idx}">
+                    <td class="px-3 py-1.5 text-center font-mono text-slate-500">${idx + 1}</td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.sample)}" onchange="updateInputCell(${idx}, 'sample', this.value)" onpaste="handleTablePaste(event, ${idx}, 0)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs focus:ring-1 focus:ring-indigo-500 font-mono"></td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.congener)}" onchange="updateInputCell(${idx}, 'congener', this.value)" onpaste="handleTablePaste(event, ${idx}, 1)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs focus:ring-1 focus:ring-indigo-500 font-mono"></td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.conc)}" onchange="updateInputCell(${idx}, 'conc', this.value)" onpaste="handleTablePaste(event, ${idx}, 2)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs focus:ring-1 focus:ring-indigo-500 font-mono text-right"></td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.dl)}" onchange="updateInputCell(${idx}, 'dl', this.value)" onpaste="handleTablePaste(event, ${idx}, 3)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs focus:ring-1 focus:ring-indigo-500 font-mono text-right"></td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.recovery)}" onchange="updateInputCell(${idx}, 'recovery', this.value)" onpaste="handleTablePaste(event, ${idx}, 4)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs focus:ring-1 focus:ring-indigo-500 font-mono text-right"></td>
+                    <td class="px-2 py-1 text-center">
+                        <button type="button" onclick="deleteInputRow(${idx})" class="text-slate-400 hover:text-rose-600 p-1" title="刪除此列">
+                            <i class="bi bi-x-circle"></i>
+                        </button>
+                    </td>
+                </tr>`;
+        }).join("");
+    }
+
+    function updateInputCell(idx, field, val) {
+        if (currentInputRows[idx]) {
+            currentInputRows[idx][field] = val.trim();
+        }
+    }
+
+    function addEmptyRow() {
+        currentInputRows.push({ sample: "S01", congener: "", conc: "", dl: "", recovery: "" });
+        renderInputTable();
+    }
+
+    function deleteInputRow(idx) {
+        currentInputRows.splice(idx, 1);
+        renderInputTable();
+    }
+
+    function clearInputRows() {
+        currentInputRows = [];
+        currentResult = null;
+        renderInputTable();
+        document.getElementById("resultsSection").classList.add("hidden");
+        hideAlert();
+    }
+
+    // 支援從 Excel 直接複製多行多列貼上
+    function handleTablePaste(event, startRowIdx, startColIdx) {
+        const text = (event.clipboardData || window.clipboardData).getData("text");
+        if (!text || (!text.includes("\t") && !text.includes("\n"))) {
+            return; // 單格文字維持瀏覽器預設貼上
+        }
+        event.preventDefault();
+        const fields = ["sample", "congener", "conc", "dl", "recovery"];
+        const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").filter(l => l.trim() !== "");
+        if (!lines.length) return;
+
+        // 若第一列是表頭則跳過
+        const firstLineLower = lines[0].toLowerCase();
+        const startOffset = (firstLineLower.includes("sample") && firstLineLower.includes("congener")) ? 1 : 0;
+
+        let targetRow = startRowIdx;
+        for (let i = startOffset; i < lines.length; i++) {
+            const cells = lines[i].split("\t");
+            while (targetRow >= currentInputRows.length) {
+                currentInputRows.push({ sample: "", congener: "", conc: "", dl: "", recovery: "" });
+            }
+            for (let c = 0; c < cells.length; c++) {
+                const fIdx = startColIdx + c;
+                if (fIdx < fields.length) {
+                    currentInputRows[targetRow][fields[fIdx]] = cells[c].trim().replace(/^"|"$/g, "");
+                }
+            }
+            targetRow++;
+        }
+        renderInputTable();
+        showAlert(`已貼上 ${lines.length - startOffset} 列資料，點擊「立即計算 TEQ」或自動開始計算...`, false);
+        recalculateCurrent();
+    }
+
+    function handleDragOver(e) {
+        e.preventDefault();
+        document.getElementById("dropZone").classList.add("border-indigo-500", "bg-indigo-50/40");
+    }
+
+    function handleDragLeave(e) {
+        e.preventDefault();
+        document.getElementById("dropZone").classList.remove("border-indigo-500", "bg-indigo-50/40");
+    }
+
+    function handleFileDrop(e) {
+        e.preventDefault();
+        handleDragLeave(e);
+        const file = e.dataTransfer.files[0];
+        if (file) uploadSampleFile(file);
+    }
+
+    function handleSampleFileSelect(e) {
+        const file = e.target.files[0];
+        if (file) uploadSampleFile(file);
+        e.target.value = "";
+    }
+
+    async function uploadSampleFile(file) {
+        const formData = new FormData();
+        formData.append("file", file);
+        try {
+            const resp = await fetch("/tools/teq/api/upload_samples", { method: "POST", body: formData });
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "檔案解析失敗");
+            currentInputRows = res.raw_rows;
+            if (!document.getElementById("analysisTitle").value) {
+                document.getElementById("analysisTitle").value = file.name.replace(/\.[^/.]+$/, "");
+            }
+            renderInputTable();
+            await recalculateCurrent();
+            showAlert(`成功載入「${file.name}」（共 ${currentInputRows.length} 筆數據）並完成 TEQ 計算！`, false);
+        } catch (err) {
+            showAlert(err.message, true);
+        }
+    }
+
+    async function loadDemoDataset() {
+        try {
+            const resp = await fetch("/tools/teq/api/load_demo");
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "載入範例失敗");
+            currentInputRows = res.raw_rows;
+            currentTefTable = res.tef_table;
+            currentResult = res.result;
+            document.getElementById("analysisTitle").value = "範例資料_dioxin_congeners (S01~S05)";
+            document.getElementById("recoveryMin").value = 40;
+            document.getElementById("recoveryMax").value = 120;
+            renderTefGrid();
+            applyCalculationResult(res.result);
+            showAlert(`已載入範例資料 ${res.filename}（5 個樣品、共 ${currentInputRows.length} 筆同源物數據），並標出 S04 回收率異常警示！`, false);
+        } catch (err) {
+            showAlert(err.message, true);
+        }
+    }
+
+    async function recalculateCurrent() {
+        if (!currentInputRows.length) {
+            showAlert("請先載入範例、上傳檔案或新增資料列。", true);
+            return;
+        }
+        const recMin = parseFloat(document.getElementById("recoveryMin").value || "40");
+        const recMax = parseFloat(document.getElementById("recoveryMax").value || "120");
+        try {
+            const resp = await fetch("/tools/teq/api/calculate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    rows: currentInputRows,
+                    tef_table: currentTefTable,
+                    recovery_min: Number.isNaN(recMin) ? 40 : recMin,
+                    recovery_max: Number.isNaN(recMax) ? 120 : recMax,
+                    nd_mode: currentNdMode
+                })
+            });
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "計算失敗");
+            currentResult = res.result;
+            applyCalculationResult(res.result);
+            if (res.result.overview.total_errors > 0) {
+                showAlert(`計算完成，但有 ${res.result.overview.total_errors} 筆資料格式或欄位有誤（已用紅底標出），請檢查修正。`, true);
+            }
+        } catch (err) {
+            showAlert(err.message, true);
+        }
+    }
+
+    function applyCalculationResult(result) {
+        document.getElementById("resultsSection").classList.remove("hidden");
+
+        // 錯誤行對照表標紅輸入格
+        const errorMap = {};
+        (result.error_list || []).forEach(err => {
+            errorMap[err.row_index] = err.reasons;
+        });
+        renderInputTable(errorMap);
+
+        // KPI
+        const ov = result.overview || {};
+        document.getElementById("kpiSamples").textContent = ov.total_samples ?? 0;
+        document.getElementById("kpiRows").textContent = ov.total_rows ?? 0;
+        document.getElementById("kpiNd").textContent = ov.total_nd_rows ?? 0;
+        document.getElementById("kpiQcAbnormal").textContent = ov.total_qc_abnormal ?? 0;
+
+        // 下拉選單更新
+        const sampleSelect = document.getElementById("detailSampleFilter");
+        const chartSelect = document.getElementById("contribChartSampleSelect");
+        const prevDetailVal = sampleSelect.value;
+        const prevChartVal = chartSelect.value;
+
+        sampleSelect.innerHTML = `<option value="ALL">全部樣品 (${ov.total_samples})</option>` +
+            result.sample_summaries.map(s => `<option value="${escapeHtml(s.sample)}">${escapeHtml(s.sample)}</option>`).join("");
+        chartSelect.innerHTML = `<option value="ALL_STACKED">全樣品主要成分堆疊對比</option>` +
+            result.sample_summaries.map(s => `<option value="${escapeHtml(s.sample)}">單一樣品明細：${escapeHtml(s.sample)}</option>`).join("");
+
+        if ([...sampleSelect.options].some(o => o.value === prevDetailVal)) sampleSelect.value = prevDetailVal;
+        if ([...chartSelect.options].some(o => o.value === prevChartVal)) chartSelect.value = prevChartVal;
+
+        renderSummaryTable();
+        renderDetailTable();
+        renderCompareChart();
+        renderContribChart();
+    }
+
+    function renderSummaryTable() {
+        const tbody = document.getElementById("summaryTableBody");
+        const summaries = currentResult?.sample_summaries || [];
+        tbody.innerHTML = summaries.map(s => {
+            const qcBadge = s.qc_abnormal_count > 0
+                ? `<span class="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-300"><i class="bi bi-exclamation-triangle-fill"></i><span>${s.qc_abnormal_count} 筆異常</span></span>`
+                : `<span class="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200"><i class="bi bi-check-circle-fill"></i><span>全數合格</span></span>`;
+            const errBadge = s.error_count > 0
+                ? `<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-rose-100 text-rose-700 font-semibold">${s.error_count} 誤</span>`
+                : "";
+            return `
+                <tr class="hover:bg-indigo-50/50 cursor-pointer transition" onclick="focusSampleDetail('${escapeHtml(s.sample)}')">
+                    <td class="px-4 py-2.5 font-bold text-slate-900 font-mono">${escapeHtml(s.sample)}${errBadge}</td>
+                    <td class="px-4 py-2.5 text-right font-mono text-slate-700">${formatSig(s.teq_lower, 4)}</td>
+                    <td class="px-4 py-2.5 text-right font-mono font-bold text-indigo-700 bg-indigo-50/40">${formatSig(s.teq_middle, 4)}</td>
+                    <td class="px-4 py-2.5 text-right font-mono text-slate-700">${formatSig(s.teq_upper, 4)}</td>
+                    <td class="px-4 py-2.5 text-center font-mono text-slate-600">${s.nd_count} / ${s.congener_count}</td>
+                    <td class="px-4 py-2.5 text-center">${qcBadge}</td>
+                </tr>`;
+        }).join("");
+    }
+
+    function focusSampleDetail(sampleId) {
+        document.getElementById("detailSampleFilter").value = sampleId;
+        renderDetailTable();
+        document.getElementById("detailTableBody").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function renderDetailTable() {
+        const tbody = document.getElementById("detailTableBody");
+        const filterSample = document.getElementById("detailSampleFilter").value;
+        const onlyAbnormal = document.getElementById("detailOnlyAbnormal").checked;
+        const rows = (currentResult?.detailed_rows || []).filter(r => {
+            if (filterSample !== "ALL" && r.sample !== filterSample) return false;
+            if (onlyAbnormal && !r.is_qc_abnormal && !r.has_error) return false;
+            return true;
+        });
+
+        if (!rows.length) {
+            tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-6 text-center text-slate-500">沒有符合篩選條件的明細資料。</td></tr>`;
+            return;
+        }
+
+        const teqKey = `teq_${currentNdMode}`;
+        const pctKey = `contrib_${currentNdMode}_pct`;
+
+        tbody.innerHTML = rows.map(r => {
+            const trClass = r.has_error
+                ? "bg-rose-50/80"
+                : (r.is_qc_abnormal ? "bg-amber-50/60" : "hover:bg-slate-50");
+            const concHtml = r.is_nd
+                ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold text-[11px]">ND</span>`
+                : escapeHtml(r.conc_display);
+            const recHtml = r.recovery !== null && r.recovery !== undefined
+                ? `${r.recovery}%`
+                : `<span class="text-slate-400">-</span>`;
+
+            let statusHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(r.qc_status)}</span>`;
+            if (r.has_error) {
+                statusHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] bg-rose-100 text-rose-800 border border-rose-300 font-semibold" title="${escapeHtml(r.error_messages.join('；'))}">⚠ ${escapeHtml(r.error_messages[0])}</span>`;
+            } else if (r.is_qc_abnormal) {
+                statusHtml = `<span class="px-2 py-0.5 rounded-full text-[11px] bg-amber-100 text-amber-900 border border-amber-300 font-semibold">⚠ ${escapeHtml(r.qc_status)}</span>`;
+            } else if (r.qc_status === "未提供") {
+                statusHtml = `<span class="text-[11px] text-slate-400">未提供</span>`;
+            }
+
+            return `
+                <tr class="${trClass}">
+                    <td class="px-3 py-2 font-mono font-semibold text-slate-800">${escapeHtml(r.sample)}</td>
+                    <td class="px-3 py-2 text-[11px] text-slate-500">${escapeHtml(r.category)}</td>
+                    <td class="px-3 py-2 font-mono text-slate-800">${escapeHtml(r.congener)}</td>
+                    <td class="px-3 py-2 text-right font-mono">${concHtml}</td>
+                    <td class="px-3 py-2 text-right font-mono text-slate-600">${r.dl !== null ? r.dl : "-"}</td>
+                    <td class="px-3 py-2 text-right font-mono text-slate-600">${r.tef}</td>
+                    <td class="px-3 py-2 text-right font-mono font-semibold text-indigo-700">${formatSig(r[teqKey], 4)}</td>
+                    <td class="px-3 py-2 text-right font-mono text-slate-600">${r[pctKey].toFixed(1)}%</td>
+                    <td class="px-3 py-2 text-right font-mono ${r.is_qc_abnormal ? 'text-amber-700 font-bold' : 'text-slate-700'}">${recHtml}</td>
+                    <td class="px-3 py-2 text-center">${statusHtml}</td>
+                </tr>`;
+        }).join("");
+    }
+
+    function renderCompareChart() {
+        const ctx = document.getElementById("teqCompareChart").getContext("2d");
+        const summaries = currentResult?.sample_summaries || [];
+        if (teqCompareChartInstance) teqCompareChartInstance.destroy();
+
+        teqCompareChartInstance = new Chart(ctx, {
+            type: "bar",
+            data: {
+                labels: summaries.map(s => s.sample),
+                datasets: [
+                    {
+                        label: "ND = 0 (Lower)",
+                        data: summaries.map(s => Number(s.teq_lower.toFixed(4))),
+                        backgroundColor: "rgba(100, 116, 139, 0.75)",
+                        borderRadius: 4
+                    },
+                    {
+                        label: "ND = 1/2 DL (Middle)",
+                        data: summaries.map(s => Number(s.teq_middle.toFixed(4))),
+                        backgroundColor: "rgba(79, 70, 229, 0.85)",
+                        borderRadius: 4
+                    },
+                    {
+                        label: "ND = DL (Upper)",
+                        data: summaries.map(s => Number(s.teq_upper.toFixed(4))),
+                        backgroundColor: "rgba(14, 165, 233, 0.75)",
+                        borderRadius: 4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: "top", labels: { boxWidth: 12, font: { size: 11 } } },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => `${ctx.dataset.label}: ${formatSig(ctx.parsed.y, 4)} pg TEQ/g`
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: { display: true, text: "總毒性當量 (pg TEQ/g)", font: { size: 11 } }
+                    }
+                }
+            }
+        });
+    }
+
+    function renderContribChart() {
+        const ctx = document.getElementById("teqContribChart").getContext("2d");
+        const modeVal = document.getElementById("contribChartSampleSelect").value;
+        const rows = currentResult?.detailed_rows || [];
+        const summaries = currentResult?.sample_summaries || [];
+        const teqKey = `teq_${currentNdMode}`;
+        const pctKey = `contrib_${currentNdMode}_pct`;
+
+        if (teqContribChartInstance) teqContribChartInstance.destroy();
+
+        const palette = [
+            "#4f46e5", "#0ea5e9", "#10b981", "#f59e0b",
+            "#ef4444", "#8b5cf6", "#94a3b8"
+        ];
+
+        if (modeVal === "ALL_STACKED") {
+            // 找出整體貢獻前 6 名同源物，其餘歸為「其他同源物」
+            const congTotal = {};
+            rows.forEach(r => {
+                congTotal[r.congener] = (congTotal[r.congener] || 0) + r[teqKey];
+            });
+            const sortedCongs = Object.entries(congTotal).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+            const topCongs = sortedCongs.slice(0, 6);
+            const hasOthers = sortedCongs.length > 6;
+
+            const sampleLabels = summaries.map(s => s.sample);
+            const datasets = topCongs.map((cong, idx) => ({
+                label: cong,
+                data: sampleLabels.map(sId => {
+                    const sumVal = rows
+                        .filter(r => r.sample === sId && r.congener === cong)
+                        .reduce((acc, cur) => acc + cur[pctKey], 0);
+                    return Number(sumVal.toFixed(2));
+                }),
+                backgroundColor: palette[idx % palette.length]
+            }));
+
+            if (hasOthers) {
+                datasets.push({
+                    label: "其他同源物",
+                    data: sampleLabels.map(sId => {
+                        const sumVal = rows
+                            .filter(r => r.sample === sId && !topCongs.includes(r.congener))
+                            .reduce((acc, cur) => acc + cur[pctKey], 0);
+                        return Number(sumVal.toFixed(2));
+                    }),
+                    backgroundColor: palette[6]
+                });
+            }
+
+            teqContribChartInstance = new Chart(ctx, {
+                type: "bar",
+                data: { labels: sampleLabels, datasets },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: "bottom", labels: { boxWidth: 10, font: { size: 10 } } },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(1)}%`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { stacked: true },
+                        y: { stacked: true, max: 100, title: { display: true, text: "毒性貢獻佔比 (%)", font: { size: 11 } } }
+                    }
+                }
+            });
+        } else {
+            // 單一樣品 17 種成分貢獻排行（取前 10 高呈現清晰橫條圖）
+            const sampleRows = rows
+                .filter(r => r.sample === modeVal)
+                .sort((a, b) => b[pctKey] - a[pctKey])
+                .slice(0, 10);
+
+            teqContribChartInstance = new Chart(ctx, {
+                type: "bar",
+                data: {
+                    labels: sampleRows.map(r => r.congener),
+                    datasets: [{
+                        label: `${modeVal} 成分貢獻佔比 (%)`,
+                        data: sampleRows.map(r => Number(r[pctKey].toFixed(2))),
+                        backgroundColor: "rgba(79, 70, 229, 0.85)",
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    indexAxis: "y",
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => `${ctx.parsed.x.toFixed(1)}% (TEQ: ${formatSig(sampleRows[ctx.dataIndex][teqKey], 4)} pg TEQ/g)`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { beginAtZero: true, title: { display: true, text: "毒性貢獻佔比 (%)", font: { size: 11 } } }
+                    }
+                }
+            });
+        }
+    }
+
+    function downloadChartPng(canvasId, filename) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const tmp = document.createElement("canvas");
+        tmp.width = canvas.width;
+        tmp.height = canvas.height;
+        const tCtx = tmp.getContext("2d");
+        tCtx.fillStyle = "#FFFFFF";
+        tCtx.fillRect(0, 0, tmp.width, tmp.height);
+        tCtx.drawImage(canvas, 0, 0);
+
+        const link = document.createElement("a");
+        link.download = filename;
+        link.href = tmp.toDataURL("image/png");
+        link.click();
+    }
+
+    async function downloadExcelReport() {
+        if (!currentResult) {
+            showAlert("目前沒有計算結果可匯出。", true);
+            return;
+        }
+        try {
+            const resp = await fetch("/tools/teq/api/export", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ result: currentResult })
+            });
+            if (!resp.ok) throw new Error("匯出 Excel 失敗");
+            const blob = await resp.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `Dioxin_TEQ_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            showAlert(err.message, true);
+        }
+    }
+
+    async function saveToLabDatabase() {
+        if (!currentResult) {
+            showAlert("請先完成 TEQ 計算再儲存紀錄。", true);
+            return;
+        }
+        const title = document.getElementById("analysisTitle").value.trim() || "未命名戴奧辛 TEQ 分析";
+        const creator = document.getElementById("creatorName").value.trim() || "實驗室同仁";
+        const statusEl = document.getElementById("saveStatus");
+        statusEl.textContent = "儲存中...";
+        try {
+            const resp = await fetch("/tools/teq/api/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title,
+                    creator_name: creator,
+                    parameters: {
+                        raw_rows: currentInputRows,
+                        tef_table: currentTefTable,
+                        nd_mode: currentNdMode,
+                        recovery_min: parseFloat(document.getElementById("recoveryMin").value || "40"),
+                        recovery_max: parseFloat(document.getElementById("recoveryMax").value || "120")
+                    },
+                    results: currentResult
+                })
+            });
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "儲存失敗");
+            statusEl.textContent = `✓ 已於 ${res.created_at} 儲存 (#${res.record_id})`;
+            showAlert("已成功儲存至全實驗室共享紀錄庫！重新整理頁面即可於下方歷史紀錄查看。", false);
+        } catch (err) {
+            statusEl.textContent = "";
+            showAlert(err.message, true);
+        }
+    }
+
+    function loadSharedRecord(params, results, title) {
+        if (title) document.getElementById("analysisTitle").value = title;
+        if (params) {
+            if (Array.isArray(params.raw_rows)) currentInputRows = params.raw_rows;
+            if (Array.isArray(params.tef_table)) {
+                currentTefTable = params.tef_table;
+                renderTefGrid();
+            }
+            if (params.nd_mode) currentNdMode = params.nd_mode;
+            if (params.recovery_min !== undefined) document.getElementById("recoveryMin").value = params.recovery_min;
+            if (params.recovery_max !== undefined) document.getElementById("recoveryMax").value = params.recovery_max;
+        }
+        updateNdModeButtons();
+        if (results) {
+            currentResult = results;
+            applyCalculationResult(results);
+            showAlert(`已帶入歷史紀錄「${title}」！`, false);
+        }
+    }
+</script>
+{% endblock %}

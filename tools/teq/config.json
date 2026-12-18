@@ -1,0 +1,9 @@
+{
+  "id": "teq",
+  "name": "戴奧辛 TEQ 計算機",
+  "description": "依 WHO 2005 TEF 標準計算 17 種戴奧辛／呋喃同源物總毒性當量，支援 ND 三種邊界並列比較、13C 回收率品管警示、互動圖表與多工作表報表匯出。",
+  "icon": "bi-calculator-fill",
+  "category": "毒理與環境分析",
+  "version": "1.0.0",
+  "author": "實驗室共同維護"
+}

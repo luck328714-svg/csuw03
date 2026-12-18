@@ -1,0 +1,985 @@
+{% extends "base.html" %}
+
+{% block title %}QC 管制圖 - 我的實驗室工具箱{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- 頂部麵包屑與工具抬頭 -->
+    <div class="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-slate-200 gap-4">
+        <div>
+            <div class="flex items-center space-x-2 text-xs text-slate-600 mb-1">
+                <a href="/" class="hover:text-indigo-600">首頁</a>
+                <span>/</span>
+                <span class="text-indigo-600 font-medium">{{ meta.category }}</span>
+                <span>/</span>
+                <span class="text-slate-700 font-medium">{{ meta.name }}</span>
+            </div>
+            <h1 class="text-2xl font-bold text-slate-900 flex items-center space-x-2.5">
+                <span class="text-indigo-600"><i class="bi {{ meta.icon }}"></i></span>
+                <span>{{ meta.name }}</span>
+                <span class="text-xs bg-indigo-50 text-indigo-700 px-2.5 py-0.5 rounded-full border border-indigo-200">v{{ meta.version }}</span>
+            </h1>
+            <p class="text-xs text-slate-600 mt-1">{{ meta.description }}</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <button onclick="loadDemoDataset()" class="text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg border border-indigo-200 font-medium transition flex items-center space-x-1 shadow-xs">
+                <i class="bi bi-lightning-charge-fill text-amber-500"></i>
+                <span>一鍵載入 lcs_pb_recovery.csv 範例</span>
+            </button>
+            <a href="/tools/qc/api/template" class="text-xs bg-white hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium transition flex items-center space-x-1 shadow-xs">
+                <i class="bi bi-download text-emerald-600"></i>
+                <span>下載標準範本 (.csv)</span>
+            </a>
+        </div>
+    </div>
+
+    <!-- 全域提示訊息列 -->
+    <div id="alertBanner" class="hidden rounded-xl border px-4 py-3 text-xs font-medium flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+            <i id="alertIcon" class="bi bi-info-circle-fill"></i>
+            <span id="alertText"></span>
+        </div>
+        <button onclick="hideAlert()" class="text-slate-500 hover:text-slate-700"><i class="bi bi-x-lg"></i></button>
+    </div>
+
+    <!-- ★ 區塊一：說明與參數設定區 -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+            <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">1</span>
+            <span>說明與品管管制規則設定區</span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-xs text-slate-600">
+            <!-- 燈號與界線說明 -->
+            <div class="bg-slate-50 p-4 rounded-lg border border-slate-200 space-y-2.5">
+                <p class="font-bold text-slate-800 flex items-center space-x-1.5">
+                    <i class="bi bi-journal-check text-indigo-600"></i>
+                    <span>管制界線與燈號判定說明</span>
+                </p>
+                <ul class="space-y-1.5 text-[11px] leading-relaxed">
+                    <li><span class="inline-block w-2.5 h-2.5 rounded-full bg-blue-600 mr-1"></span><strong>正常</strong>：位於 ±2 SD 警告界線內，且無連續偏移趨勢。</li>
+                    <li><span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 mr-1"></span><strong>黃燈警告</strong>：數值落在 ±2 SD ～ ±3 SD 之間，建議留意儀器狀態。</li>
+                    <li><span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-600 mr-1"></span><strong>紅燈失控／趨勢</strong>：超出 ±3 SD、超出自訂法規上下限，或觸發連續偏移／升降趨勢。</li>
+                </ul>
+            </div>
+
+            <!-- 界線與趨勢規則開關 -->
+            <div class="bg-amber-50/50 p-4 rounded-lg border border-amber-200 space-y-3">
+                <p class="font-bold text-amber-950 flex items-center space-x-1.5">
+                    <i class="bi bi-sliders text-amber-600"></i>
+                    <span>法規線與趨勢偵測開關</span>
+                </p>
+                <div class="space-y-2 text-[11px]">
+                    <label class="flex items-center space-x-2 cursor-pointer font-medium text-slate-800">
+                        <input type="checkbox" id="useFixedLimits" onchange="toggleFixedInputs(); recalculateCurrent()" class="rounded text-indigo-600">
+                        <span>啟用固定法規／方法上下限 (%)</span>
+                    </label>
+                    <div id="fixedLimitsInputs" class="grid grid-cols-2 gap-2 opacity-50 pointer-events-none">
+                        <div>
+                            <label class="block text-[10px] text-slate-600 mb-0.5">法規下限 (%)</label>
+                            <input type="number" id="fixedMin" value="80" step="0.5" onchange="recalculateCurrent()"
+                                class="w-full text-xs px-2 py-1 border border-slate-300 rounded bg-white font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-[10px] text-slate-600 mb-0.5">法規上限 (%)</label>
+                            <input type="number" id="fixedMax" value="120" step="0.5" onchange="recalculateCurrent()"
+                                class="w-full text-xs px-2 py-1 border border-slate-300 rounded bg-white font-mono">
+                        </div>
+                    </div>
+                    <label class="flex items-center space-x-2 cursor-pointer text-slate-700 pt-1">
+                        <input type="checkbox" id="enableRun7" checked onchange="recalculateCurrent()" class="rounded text-indigo-600">
+                        <span>偵測「連續 7 點位於中心線同側」偏移</span>
+                    </label>
+                    <label class="flex items-center space-x-2 cursor-pointer text-slate-700">
+                        <input type="checkbox" id="enableTrend6" checked onchange="recalculateCurrent()" class="rounded text-indigo-600">
+                        <span>偵測「連續 6 點單調上升／下降」漂移</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 報告與組別設定 -->
+            <div class="bg-indigo-50/50 p-4 rounded-lg border border-indigo-100 space-y-3">
+                <p class="font-bold text-indigo-950 flex items-center space-x-1.5">
+                    <i class="bi bi-card-text text-indigo-600"></i>
+                    <span>分析紀錄資訊</span>
+                </p>
+                <div>
+                    <label class="block text-[11px] text-slate-700 mb-1">分析標題：</label>
+                    <input type="text" id="analysisTitle" placeholder="例如：2026年8~9月_Pb_LCS品管管制圖"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-700 mb-1">分析同仁姓名 (選填)：</label>
+                    <input type="text" id="creatorName" placeholder="例如：盈吟"
+                        class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded bg-white focus:ring-1 focus:ring-indigo-500">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ★ 區塊二：數據輸入區 -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">2</span>
+                <span>每日品管回收率數據輸入區（上傳檔案或直接補登／貼上）</span>
+            </div>
+            <div class="flex items-center space-x-2 text-xs">
+                <span id="rowCountBadge" class="bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md font-mono font-medium">目前共 0 筆資料</span>
+                <button type="button" onclick="toggleInputTable()" class="text-indigo-600 hover:text-indigo-800 font-medium px-2 py-1">
+                    <span id="inputTableToggleText">收合輸入表格</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 檔案拖曳上傳區 -->
+        <div id="dropZone"
+            class="border-2 border-dashed border-slate-300 hover:border-indigo-400 bg-slate-50/70 rounded-xl p-4 text-center transition cursor-pointer"
+            onclick="document.getElementById('qcFileInput').click()"
+            ondragover="handleDragOver(event)"
+            ondragleave="handleDragLeave(event)"
+            ondrop="handleFileDrop(event)">
+            <input type="file" id="qcFileInput" accept=".csv,.xlsx,.xls" class="hidden" onchange="handleQcFileSelect(event)">
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-slate-600">
+                <i class="bi bi-cloud-arrow-up text-2xl text-indigo-500"></i>
+                <div class="text-left">
+                    <p class="font-semibold text-slate-800">拖曳 CSV / Excel 品管資料檔到此處，或點擊選擇檔案</p>
+                    <p class="text-[11px] text-slate-500">自動依「QC Sample × Element」分組，相容欄位：Date、QC Sample、Element、Recovery (%)</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 網頁互動表格 -->
+        <div id="inputTableWrapper" class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p class="text-slate-600">
+                    💡 提示：可直接點「新增一列」補登今天的回收率，或在 Excel 複製多列後點進第一格按 <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded font-mono text-[10px]">Ctrl+V</kbd> 貼上。
+                </p>
+                <div class="flex items-center space-x-2">
+                    <button type="button" onclick="addEmptyRow()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1.5 rounded-lg border border-slate-300 font-medium flex items-center space-x-1">
+                        <i class="bi bi-plus-lg"></i>
+                        <span>新增一列</span>
+                    </button>
+                    <button type="button" onclick="clearInputRows()" class="bg-white hover:bg-rose-50 text-rose-600 px-2.5 py-1.5 rounded-lg border border-rose-200 font-medium flex items-center space-x-1">
+                        <i class="bi bi-trash"></i>
+                        <span>清空表格</span>
+                    </button>
+                    <button type="button" onclick="recalculateCurrent()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded-lg font-semibold shadow-sm flex items-center space-x-1.5">
+                        <i class="bi bi-play-fill"></i>
+                        <span>更新管制圖</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="border border-slate-200 rounded-lg overflow-hidden">
+                <div class="max-h-64 overflow-y-auto">
+                    <table class="w-full text-left text-xs border-collapse">
+                        <thead class="bg-slate-100 text-slate-700 font-semibold sticky top-0 z-10 border-b border-slate-200">
+                            <tr>
+                                <th class="px-3 py-2 w-10 text-center">#</th>
+                                <th class="px-3 py-2">Date (檢測日期)</th>
+                                <th class="px-3 py-2">QC Sample (品管類型)</th>
+                                <th class="px-3 py-2">Element (分析元素)</th>
+                                <th class="px-3 py-2">Recovery (%)</th>
+                                <th class="px-3 py-2 w-14 text-center">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inputTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ★ 區塊三：統計摘要、互動管制圖與異常明細區 -->
+    <div id="resultsSection" class="space-y-6 hidden">
+
+        <!-- 組別切換列 -->
+        <div class="bg-indigo-900 text-white rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+            <div class="flex items-center space-x-2 text-xs">
+                <i class="bi bi-diagram-3-fill text-amber-300 text-base"></i>
+                <span class="font-semibold">目前檢視組別（品管類型 - 元素）：</span>
+                <span id="groupCountBadge" class="bg-indigo-700 px-2 py-0.5 rounded-full text-[11px] font-mono">共 1 組</span>
+            </div>
+            <select id="groupSelector" onchange="onGroupChange()"
+                class="text-xs px-3 py-1.5 rounded-lg bg-white text-slate-900 font-semibold border border-indigo-300">
+            </select>
+        </div>
+
+        <!-- 統計與界線摘要卡片 -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+                <p class="text-[11px] text-slate-500">有效筆數 (N)</p>
+                <p id="statN" class="text-xl font-bold text-slate-900 font-mono mt-0.5">0</p>
+                <p id="statMinMax" class="text-[10px] text-slate-500 mt-0.5 font-mono">Min - / Max -</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+                <p class="text-[11px] text-slate-500">中心線 Mean (CL)</p>
+                <p id="statMean" class="text-xl font-bold text-indigo-700 font-mono mt-0.5">-</p>
+                <p class="text-[10px] text-slate-500 mt-0.5">平均值 (%)</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+                <p class="text-[11px] text-slate-500">標準差 (SD) / RSD</p>
+                <p id="statSd" class="text-xl font-bold text-slate-800 font-mono mt-0.5">-</p>
+                <p id="statRsd" class="text-[10px] text-slate-500 mt-0.5 font-mono">RSD: -</p>
+            </div>
+            <div class="bg-white rounded-xl border border-amber-200 bg-amber-50/30 p-3.5 shadow-xs">
+                <p class="text-[11px] text-amber-900 font-medium">±2 SD 警告界線</p>
+                <p id="stat2Sd" class="text-sm font-bold text-amber-700 font-mono mt-1.5">-</p>
+                <p class="text-[10px] text-amber-800/70 mt-0.5">LWL ~ UWL (%)</p>
+            </div>
+            <div class="bg-white rounded-xl border border-rose-200 bg-rose-50/30 p-3.5 shadow-xs">
+                <p class="text-[11px] text-rose-900 font-medium">±3 SD 管制界線</p>
+                <p id="stat3Sd" class="text-sm font-bold text-rose-700 font-mono mt-1.5">-</p>
+                <p class="text-[10px] text-rose-800/70 mt-0.5">LCL ~ UCL (%)</p>
+            </div>
+            <div class="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs">
+                <p class="text-[11px] text-slate-500">異常點統計</p>
+                <p class="text-sm font-bold font-mono mt-1.5">
+                    <span id="statRed" class="text-rose-600">0 紅</span> /
+                    <span id="statYellow" class="text-amber-600">0 黃</span>
+                </p>
+                <p class="text-[10px] text-slate-500 mt-0.5">失控趨勢 / 警告</p>
+            </div>
+        </div>
+
+        <!-- 互動式 QC 管制圖 -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                    <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">3</span>
+                    <span>QC 品管管制圖 (<span id="chartGroupTitle" class="text-indigo-700 font-mono">-</span>)</span>
+                </div>
+                <button type="button" onclick="downloadChartPng('qcControlChart', 'QC_Control_Chart.png')"
+                    class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg border border-slate-300 font-medium flex items-center space-x-1.5 self-start sm:self-auto">
+                    <i class="bi bi-image text-indigo-600"></i>
+                    <span>下載管制圖 PNG</span>
+                </button>
+            </div>
+            <div class="relative h-80 w-full">
+                <canvas id="qcControlChart"></canvas>
+            </div>
+        </div>
+
+        <!-- 異常警示清單 + 完整每日品管明細表 -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-6">
+            <!-- 異常警示清單 -->
+            <div class="space-y-2">
+                <h3 class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                    <i class="bi bi-exclamation-triangle-fill text-amber-500"></i>
+                    <span>異常警示清單（本組別觸發黃燈警告／紅燈失控或趨勢異常之日期）</span>
+                </h3>
+                <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-amber-900 text-white">
+                            <tr>
+                                <th class="px-4 py-2">序號</th>
+                                <th class="px-4 py-2">檢測日期</th>
+                                <th class="px-4 py-2 text-right">回收率 (%)</th>
+                                <th class="px-4 py-2 text-right">Z-score (偏離 SD)</th>
+                                <th class="px-4 py-2 text-center">燈號判定</th>
+                                <th class="px-4 py-2">觸發規則說明</th>
+                            </tr>
+                        </thead>
+                        <tbody id="abnormalTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 完整每日品管明細表 -->
+            <div class="space-y-2">
+                <h3 class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                    <i class="bi bi-table text-indigo-600"></i>
+                    <span>完整每日品管明細表</span>
+                </h3>
+                <div class="overflow-x-auto border border-slate-200 rounded-lg max-h-80 overflow-y-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-slate-700 font-semibold sticky top-0 z-10 border-b border-slate-200">
+                            <tr>
+                                <th class="px-3 py-2 text-center">#</th>
+                                <th class="px-3 py-2">檢測日期</th>
+                                <th class="px-3 py-2">品管類型</th>
+                                <th class="px-3 py-2">元素</th>
+                                <th class="px-3 py-2 text-right">回收率 (%)</th>
+                                <th class="px-3 py-2 text-right">與中心線差值</th>
+                                <th class="px-3 py-2 text-right">Z-score</th>
+                                <th class="px-3 py-2 text-center">燈號狀態</th>
+                                <th class="px-3 py-2">備註 / 規則</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailTableBody" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- ★ 區塊四：儲存與匯出操作區 -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+            <div class="flex items-center space-x-2 text-sm font-bold text-slate-900">
+                <span class="w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs">4</span>
+                <span>儲存與多工作表報表匯出</span>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-center space-x-3 w-full sm:w-auto">
+                    <button type="button" onclick="saveToLabDatabase()"
+                        class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition flex items-center justify-center space-x-1.5">
+                        <i class="bi bi-cloud-check-fill"></i>
+                        <span>儲存至實驗室共享紀錄庫</span>
+                    </button>
+                    <span id="saveStatus" class="text-xs font-medium text-emerald-700"></span>
+                </div>
+
+                <div class="flex items-center space-x-2 w-full sm:w-auto">
+                    <button type="button" onclick="downloadExcelReport()"
+                        class="w-full sm:w-auto bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2 rounded-lg text-xs font-semibold border border-slate-300 transition flex items-center justify-center space-x-1.5 shadow-2xs">
+                        <i class="bi bi-file-earmark-spreadsheet-fill text-emerald-600"></i>
+                        <span>匯出三工作表 Excel 報表 (統計總覽 + 異常清單 + 完整明細)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 歷史共享紀錄庫 -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-3 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-800 flex items-center space-x-1.5">
+                <i class="bi bi-clock-history text-indigo-600"></i>
+                <span>全實驗室歷史 QC 管制圖紀錄</span>
+            </span>
+            <span class="text-[11px] text-slate-600">所有同仁皆可查閱與帶入重算</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-slate-600">
+                <thead class="bg-slate-100/60 text-slate-600 font-semibold border-b border-slate-100">
+                    <tr>
+                        <th class="px-5 py-2.5">分析標題</th>
+                        <th class="px-5 py-2.5">建立同仁</th>
+                        <th class="px-5 py-2.5">建立時間</th>
+                        <th class="px-5 py-2.5">有效筆數</th>
+                        <th class="px-5 py-2.5">紅燈／黃燈</th>
+                        <th class="px-5 py-2.5 text-right">操作</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% if records %}
+                        {% for r in records %}
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="px-5 py-2.5 font-semibold text-slate-800">{{ r.title }}</td>
+                            <td class="px-5 py-2.5">{{ r.creator_name }}</td>
+                            <td class="px-5 py-2.5 text-slate-600">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                            <td class="px-5 py-2.5 font-mono">{{ r.results.get('overview', {}).get('total_valid_points', '-') if r.results else '-' }} 筆</td>
+                            <td class="px-5 py-2.5 font-mono">
+                                <span class="text-rose-600 font-semibold">{{ r.results.get('overview', {}).get('total_red', 0) if r.results else 0 }} 紅</span> /
+                                <span class="text-amber-600 font-semibold">{{ r.results.get('overview', {}).get('total_yellow', 0) if r.results else 0 }} 黃</span>
+                            </td>
+                            <td class="px-5 py-2.5 text-right">
+                                <button type="button" onclick='loadSharedRecord({{ r.parameters | tojson }}, {{ r.results | tojson }}, {{ r.title | tojson }})'
+                                    class="text-xs bg-indigo-50 text-indigo-700 hover:bg-indigo-100 px-2.5 py-1 rounded border border-indigo-200 font-medium">
+                                    帶入資料
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="px-5 py-6 text-center text-slate-500">
+                                尚未有歷史共享紀錄，計算完成後點擊「儲存至實驗室共享紀錄庫」即可分享給實驗室同仁！
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentInputRows = [];
+    let currentResult = null;
+    let currentGroupKey = "";
+    let qcChartInstance = null;
+
+    function escapeHtml(text) {
+        if (text === null || text === undefined) return "";
+        return String(text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function showAlert(msg, isError = false) {
+        const banner = document.getElementById("alertBanner");
+        const text = document.getElementById("alertText");
+        const icon = document.getElementById("alertIcon");
+        banner.classList.remove("hidden", "bg-rose-50", "border-rose-200", "text-rose-800", "bg-emerald-50", "border-emerald-200", "text-emerald-800");
+        if (isError) {
+            banner.classList.add("bg-rose-50", "border-rose-200", "text-rose-800");
+            icon.className = "bi bi-exclamation-triangle-fill text-rose-600";
+        } else {
+            banner.classList.add("bg-emerald-50", "border-emerald-200", "text-emerald-800");
+            icon.className = "bi bi-check-circle-fill text-emerald-600";
+        }
+        text.textContent = msg;
+    }
+
+    function hideAlert() {
+        document.getElementById("alertBanner").classList.add("hidden");
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+        toggleFixedInputs();
+        loadDemoDataset();
+    });
+
+    function toggleFixedInputs() {
+        const enabled = document.getElementById("useFixedLimits").checked;
+        const box = document.getElementById("fixedLimitsInputs");
+        box.classList.toggle("opacity-50", !enabled);
+        box.classList.toggle("pointer-events-none", !enabled);
+    }
+
+    function toggleInputTable() {
+        const wrapper = document.getElementById("inputTableWrapper");
+        const txt = document.getElementById("inputTableToggleText");
+        const isHidden = wrapper.classList.toggle("hidden");
+        txt.textContent = isHidden ? "展開輸入表格" : "收合輸入表格";
+    }
+
+    function renderInputTable(errorIndexMap = {}) {
+        const tbody = document.getElementById("inputTableBody");
+        document.getElementById("rowCountBadge").textContent = `目前共 ${currentInputRows.length} 筆資料`;
+
+        if (!currentInputRows.length) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="px-4 py-6 text-center text-slate-500">
+                        目前表格沒有資料。請點上方「一鍵載入範例」、拖曳上傳 CSV／Excel，或按「新增一列」開始輸入。
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        tbody.innerHTML = currentInputRows.map((row, idx) => {
+            const hasErr = Boolean(errorIndexMap[idx + 1]);
+            const rowClass = hasErr ? "bg-rose-50/70" : "hover:bg-slate-50";
+            return `
+                <tr class="${rowClass}">
+                    <td class="px-3 py-1.5 text-center font-mono text-slate-500">${idx + 1}</td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.date)}" onchange="updateInputCell(${idx}, 'date', this.value)" onpaste="handleTablePaste(event, ${idx}, 0)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs font-mono"></td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.qc_sample)}" onchange="updateInputCell(${idx}, 'qc_sample', this.value)" onpaste="handleTablePaste(event, ${idx}, 1)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs font-mono"></td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.element)}" onchange="updateInputCell(${idx}, 'element', this.value)" onpaste="handleTablePaste(event, ${idx}, 2)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs font-mono"></td>
+                    <td class="px-2 py-1"><input type="text" value="${escapeHtml(row.recovery)}" onchange="updateInputCell(${idx}, 'recovery', this.value)" onpaste="handleTablePaste(event, ${idx}, 3)" class="w-full px-2 py-1 border border-slate-200 rounded text-xs font-mono text-right"></td>
+                    <td class="px-2 py-1 text-center">
+                        <button type="button" onclick="deleteInputRow(${idx})" class="text-slate-400 hover:text-rose-600 p-1" title="刪除此列">
+                            <i class="bi bi-x-circle"></i>
+                        </button>
+                    </td>
+                </tr>`;
+        }).join("");
+    }
+
+    function updateInputCell(idx, field, val) {
+        if (currentInputRows[idx]) {
+            currentInputRows[idx][field] = val.trim();
+        }
+    }
+
+    function addEmptyRow() {
+        const last = currentInputRows[currentInputRows.length - 1] || {};
+        const todayStr = new Date().toISOString().slice(0, 10);
+        currentInputRows.push({
+            date: todayStr,
+            qc_sample: last.qc_sample || "LCS",
+            element: last.element || "Pb",
+            recovery: ""
+        });
+        renderInputTable();
+    }
+
+    function deleteInputRow(idx) {
+        currentInputRows.splice(idx, 1);
+        renderInputTable();
+    }
+
+    function clearInputRows() {
+        currentInputRows = [];
+        currentResult = null;
+        renderInputTable();
+        document.getElementById("resultsSection").classList.add("hidden");
+        hideAlert();
+    }
+
+    function handleTablePaste(event, startRowIdx, startColIdx) {
+        const text = (event.clipboardData || window.clipboardData).getData("text");
+        if (!text || (!text.includes("\t") && !text.includes("\n"))) {
+            return;
+        }
+        event.preventDefault();
+        const fields = ["date", "qc_sample", "element", "recovery"];
+        const lines = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n").filter(l => l.trim() !== "");
+        if (!lines.length) return;
+
+        const firstLineLower = lines[0].toLowerCase();
+        const startOffset = (firstLineLower.includes("date") && firstLineLower.includes("recovery")) ? 1 : 0;
+
+        let targetRow = startRowIdx;
+        for (let i = startOffset; i < lines.length; i++) {
+            const cells = lines[i].split("\t");
+            while (targetRow >= currentInputRows.length) {
+                currentInputRows.push({ date: "", qc_sample: "LCS", element: "Pb", recovery: "" });
+            }
+            for (let c = 0; c < cells.length; c++) {
+                const fIdx = startColIdx + c;
+                if (fIdx < fields.length) {
+                    currentInputRows[targetRow][fields[fIdx]] = cells[c].trim().replace(/^"|"$/g, "");
+                }
+            }
+            targetRow++;
+        }
+        renderInputTable();
+        recalculateCurrent();
+    }
+
+    function handleDragOver(e) {
+        e.preventDefault();
+        document.getElementById("dropZone").classList.add("border-indigo-500", "bg-indigo-50/40");
+    }
+
+    function handleDragLeave(e) {
+        e.preventDefault();
+        document.getElementById("dropZone").classList.remove("border-indigo-500", "bg-indigo-50/40");
+    }
+
+    function handleFileDrop(e) {
+        e.preventDefault();
+        handleDragLeave(e);
+        const file = e.dataTransfer.files[0];
+        if (file) uploadQcFile(file);
+    }
+
+    function handleQcFileSelect(e) {
+        const file = e.target.files[0];
+        if (file) uploadQcFile(file);
+        e.target.value = "";
+    }
+
+    async function uploadQcFile(file) {
+        const formData = new FormData();
+        formData.append("file", file);
+        try {
+            const resp = await fetch("/tools/qc/api/upload", { method: "POST", body: formData });
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "檔案解析失敗");
+            currentInputRows = res.raw_rows;
+            if (!document.getElementById("analysisTitle").value) {
+                document.getElementById("analysisTitle").value = file.name.replace(/\.[^/.]+$/, "");
+            }
+            renderInputTable();
+            await recalculateCurrent();
+            showAlert(`已載入「${file.name}」（共 ${currentInputRows.length} 筆數據）並完成管制圖計算！`, false);
+        } catch (err) {
+            showAlert(err.message, true);
+        }
+    }
+
+    async function loadDemoDataset() {
+        try {
+            const resp = await fetch("/tools/qc/api/load_demo");
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "載入範例失敗");
+            currentInputRows = res.raw_rows;
+            currentResult = res.result;
+            document.getElementById("analysisTitle").value = "範例資料_Pb_LCS 40日品管管制圖";
+            document.getElementById("useFixedLimits").checked = false;
+            document.getElementById("enableRun7").checked = true;
+            document.getElementById("enableTrend6").checked = true;
+            toggleFixedInputs();
+            applyCalculationResult(res.result);
+            showAlert(`已載入範例資料 ${res.filename}（共 ${currentInputRows.length} 天 Pb LCS 回收率紀錄）。`, false);
+        } catch (err) {
+            showAlert(err.message, true);
+        }
+    }
+
+    async function recalculateCurrent() {
+        if (!currentInputRows.length) {
+            showAlert("請先載入範例、上傳檔案或新增資料列。", true);
+            return;
+        }
+        const useFixed = document.getElementById("useFixedLimits").checked;
+        const fixedMin = parseFloat(document.getElementById("fixedMin").value || "80");
+        const fixedMax = parseFloat(document.getElementById("fixedMax").value || "120");
+        const enableRun7 = document.getElementById("enableRun7").checked;
+        const enableTrend6 = document.getElementById("enableTrend6").checked;
+
+        try {
+            const resp = await fetch("/tools/qc/api/calculate", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    rows: currentInputRows,
+                    use_fixed_limits: useFixed,
+                    fixed_min: Number.isNaN(fixedMin) ? 80 : fixedMin,
+                    fixed_max: Number.isNaN(fixedMax) ? 120 : fixedMax,
+                    enable_run_7: enableRun7,
+                    enable_trend_6: enableTrend6
+                })
+            });
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "計算失敗");
+            currentResult = res.result;
+            applyCalculationResult(res.result);
+            if (res.result.overview.total_errors > 0) {
+                showAlert(`計算完成，但有 ${res.result.overview.total_errors} 筆輸入資料格式有誤（已用紅底標出），請檢查修正。`, true);
+            }
+        } catch (err) {
+            showAlert(err.message, true);
+        }
+    }
+
+    function applyCalculationResult(result) {
+        document.getElementById("resultsSection").classList.remove("hidden");
+
+        const errorMap = {};
+        (result.error_list || []).forEach(err => {
+            errorMap[err.row_index] = err.reasons;
+        });
+        renderInputTable(errorMap);
+
+        const groupKeys = result.group_keys || [];
+        const selector = document.getElementById("groupSelector");
+        document.getElementById("groupCountBadge").textContent = `共 ${groupKeys.length} 組`;
+        selector.innerHTML = groupKeys.map(k => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join("");
+
+        if (!groupKeys.includes(currentGroupKey)) {
+            currentGroupKey = groupKeys[0] || "";
+        }
+        selector.value = currentGroupKey;
+
+        renderActiveGroup();
+    }
+
+    function onGroupChange() {
+        currentGroupKey = document.getElementById("groupSelector").value;
+        renderActiveGroup();
+    }
+
+    function renderActiveGroup() {
+        const group = currentResult?.groups?.[currentGroupKey];
+        if (!group) return;
+        const st = group.stats;
+
+        document.getElementById("chartGroupTitle").textContent = group.group_key;
+        document.getElementById("statN").textContent = st.n;
+        document.getElementById("statMinMax").textContent = st.n > 0 ? `Min ${st.min.toFixed(1)}% / Max ${st.max.toFixed(1)}%` : "無有效數據";
+        document.getElementById("statMean").textContent = st.n > 0 ? `${st.mean.toFixed(2)}%` : "-";
+        document.getElementById("statSd").textContent = st.n > 0 ? `${st.sd.toFixed(2)}%` : "-";
+        document.getElementById("statRsd").textContent = st.n > 0 ? `RSD: ${st.rsd_pct.toFixed(2)}%` : "RSD: -";
+        document.getElementById("stat2Sd").textContent = st.n > 0 ? `${st.lwl_2sd.toFixed(1)} ~ ${st.uwl_2sd.toFixed(1)}%` : "-";
+        document.getElementById("stat3Sd").textContent = st.n > 0 ? `${st.lcl_3sd.toFixed(1)} ~ ${st.ucl_3sd.toFixed(1)}%` : "-";
+        document.getElementById("statRed").textContent = `${st.red_count} 紅`;
+        document.getElementById("statYellow").textContent = `${st.yellow_count} 黃`;
+
+        renderQcChart(group);
+        renderAbnormalTable(group);
+        renderDetailTable(group);
+    }
+
+    function renderQcChart(group) {
+        const ctx = document.getElementById("qcControlChart").getContext("2d");
+        if (qcChartInstance) qcChartInstance.destroy();
+
+        const points = group.points || [];
+        const st = group.stats;
+        const params = currentResult.parameters || {};
+        const labels = points.map(p => p.date);
+        const n = points.length;
+
+        const pointColors = points.map(p => p.level === "red" ? "#dc2626" : (p.level === "yellow" ? "#f59e0b" : "#2563eb"));
+        const pointRadii = points.map(p => p.level === "normal" ? 3.5 : 6.5);
+
+        const constLine = val => Array(n).fill(Number(val.toFixed(3)));
+
+        const datasets = [
+            {
+                label: "回收率 (%)",
+                data: points.map(p => p.recovery),
+                borderColor: "#1d4ed8",
+                backgroundColor: pointColors,
+                pointBackgroundColor: pointColors,
+                pointBorderColor: "#ffffff",
+                pointBorderWidth: 1.5,
+                pointRadius: pointRadii,
+                pointHoverRadius: 8,
+                borderWidth: 2,
+                tension: 0.1
+            },
+            {
+                label: `中心線 Mean (${st.mean.toFixed(2)}%)`,
+                data: constLine(st.mean),
+                borderColor: "#334155",
+                borderWidth: 1.5,
+                pointRadius: 0,
+                fill: false
+            },
+            {
+                label: `+2 SD (${st.uwl_2sd.toFixed(2)}%)`,
+                data: constLine(st.uwl_2sd),
+                borderColor: "#f59e0b",
+                borderWidth: 1.5,
+                borderDash: [6, 4],
+                pointRadius: 0,
+                fill: false
+            },
+            {
+                label: `-2 SD (${st.lwl_2sd.toFixed(2)}%)`,
+                data: constLine(st.lwl_2sd),
+                borderColor: "#f59e0b",
+                borderWidth: 1.5,
+                borderDash: [6, 4],
+                pointRadius: 0,
+                fill: false
+            },
+            {
+                label: `+3 SD (${st.ucl_3sd.toFixed(2)}%)`,
+                data: constLine(st.ucl_3sd),
+                borderColor: "#dc2626",
+                borderWidth: 1.5,
+                borderDash: [3, 3],
+                pointRadius: 0,
+                fill: false
+            },
+            {
+                label: `-3 SD (${st.lcl_3sd.toFixed(2)}%)`,
+                data: constLine(st.lcl_3sd),
+                borderColor: "#dc2626",
+                borderWidth: 1.5,
+                borderDash: [3, 3],
+                pointRadius: 0,
+                fill: false
+            }
+        ];
+
+        if (params.use_fixed_limits) {
+            datasets.push(
+                {
+                    label: `法規上限 (${params.fixed_max}%)`,
+                    data: constLine(params.fixed_max),
+                    borderColor: "#7c3aed",
+                    borderWidth: 1.5,
+                    borderDash: [10, 4],
+                    pointRadius: 0,
+                    fill: false
+                },
+                {
+                    label: `法規下限 (${params.fixed_min}%)`,
+                    data: constLine(params.fixed_min),
+                    borderColor: "#7c3aed",
+                    borderWidth: 1.5,
+                    borderDash: [10, 4],
+                    pointRadius: 0,
+                    fill: false
+                }
+            );
+        }
+
+        qcChartInstance = new Chart(ctx, {
+            type: "line",
+            data: { labels, datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                plugins: {
+                    legend: { position: "top", labels: { boxWidth: 14, font: { size: 11 } } },
+                    tooltip: {
+                        callbacks: {
+                            afterBody: items => {
+                                const idx = items[0]?.dataIndex;
+                                if (idx === undefined || !points[idx]) return [];
+                                const pt = points[idx];
+                                const lines = [
+                                    `Z-score: ${pt.z_score >= 0 ? '+' : ''}${pt.z_score.toFixed(2)} SD`,
+                                    `狀態: ${pt.status_label}`
+                                ];
+                                if (pt.rules && pt.rules.length) {
+                                    lines.push(`觸發規則: ${pt.rules.join("；")}`);
+                                }
+                                return lines;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { maxRotation: 45, autoSkip: true, maxTicksLimit: 15, font: { size: 10 } }
+                    },
+                    y: {
+                        title: { display: true, text: "回收率 Recovery (%)", font: { size: 11 } }
+                    }
+                }
+            }
+        });
+    }
+
+    function renderAbnormalTable(group) {
+        const tbody = document.getElementById("abnormalTableBody");
+        const abnormal = (group.points || []).filter(p => p.level !== "normal");
+        if (!abnormal.length) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="px-4 py-4 text-center text-emerald-700 bg-emerald-50/40 font-medium">
+                        ✓ 本組別所有數據皆位於管制與趨勢標準內，目前無異常警示！
+                    </td>
+                </tr>`;
+            return;
+        }
+
+        tbody.innerHTML = abnormal.map(p => {
+            const badge = p.level === "red"
+                ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800 border border-rose-300">🔴 ${escapeHtml(p.status_label)}</span>`
+                : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">🟡 ${escapeHtml(p.status_label)}</span>`;
+            return `
+                <tr class="${p.level === 'red' ? 'bg-rose-50/40' : 'bg-amber-50/40'}">
+                    <td class="px-4 py-2 font-mono text-slate-600">${p.seq}</td>
+                    <td class="px-4 py-2 font-mono font-semibold text-slate-900">${escapeHtml(p.date)}</td>
+                    <td class="px-4 py-2 text-right font-mono font-bold">${p.recovery.toFixed(1)}%</td>
+                    <td class="px-4 py-2 text-right font-mono">${p.z_score >= 0 ? '+' : ''}${p.z_score.toFixed(2)} SD</td>
+                    <td class="px-4 py-2 text-center">${badge}</td>
+                    <td class="px-4 py-2 text-slate-800">${escapeHtml(p.rules.join("；"))}</td>
+                </tr>`;
+        }).join("");
+    }
+
+    function renderDetailTable(group) {
+        const tbody = document.getElementById("detailTableBody");
+        const points = group.points || [];
+        tbody.innerHTML = points.map(p => {
+            const rowCls = p.level === "red"
+                ? "bg-rose-50/60"
+                : (p.level === "yellow" ? "bg-amber-50/60" : "hover:bg-slate-50");
+            const badge = p.level === "red"
+                ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-800">紅燈</span>`
+                : (p.level === "yellow"
+                    ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-900">黃燈</span>`
+                    : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">正常</span>`);
+            return `
+                <tr class="${rowCls}">
+                    <td class="px-3 py-1.5 text-center font-mono text-slate-500">${p.seq}</td>
+                    <td class="px-3 py-1.5 font-mono text-slate-800">${escapeHtml(p.date)}</td>
+                    <td class="px-3 py-1.5 font-mono">${escapeHtml(p.qc_sample)}</td>
+                    <td class="px-3 py-1.5 font-mono">${escapeHtml(p.element)}</td>
+                    <td class="px-3 py-1.5 text-right font-mono font-semibold">${p.recovery.toFixed(1)}%</td>
+                    <td class="px-3 py-1.5 text-right font-mono text-slate-600">${p.diff_from_mean >= 0 ? '+' : ''}${p.diff_from_mean.toFixed(2)}%</td>
+                    <td class="px-3 py-1.5 text-right font-mono text-slate-600">${p.z_score >= 0 ? '+' : ''}${p.z_score.toFixed(2)}</td>
+                    <td class="px-3 py-1.5 text-center">${badge}</td>
+                    <td class="px-3 py-1.5 text-slate-700">${escapeHtml(p.rules.length ? p.rules.join("；") : "正常")}</td>
+                </tr>`;
+        }).join("");
+    }
+
+    function downloadChartPng(canvasId, filename) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        const tmp = document.createElement("canvas");
+        tmp.width = canvas.width;
+        tmp.height = canvas.height;
+        const tCtx = tmp.getContext("2d");
+        tCtx.fillStyle = "#FFFFFF";
+        tCtx.fillRect(0, 0, tmp.width, tmp.height);
+        tCtx.drawImage(canvas, 0, 0);
+
+        const link = document.createElement("a");
+        link.download = filename;
+        link.href = tmp.toDataURL("image/png");
+        link.click();
+    }
+
+    async function downloadExcelReport() {
+        if (!currentResult) {
+            showAlert("目前沒有計算結果可匯出。", true);
+            return;
+        }
+        try {
+            const resp = await fetch("/tools/qc/api/export", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ result: currentResult })
+            });
+            if (!resp.ok) throw new Error("匯出 Excel 失敗");
+            const blob = await resp.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `QC_Control_Chart_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            showAlert(err.message, true);
+        }
+    }
+
+    async function saveToLabDatabase() {
+        if (!currentResult) {
+            showAlert("請先完成管制圖計算再儲存紀錄。", true);
+            return;
+        }
+        const title = document.getElementById("analysisTitle").value.trim() || "未命名 QC 管制圖分析";
+        const creator = document.getElementById("creatorName").value.trim() || "實驗室同仁";
+        const statusEl = document.getElementById("saveStatus");
+        statusEl.textContent = "儲存中...";
+        try {
+            const resp = await fetch("/tools/qc/api/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title,
+                    creator_name: creator,
+                    parameters: {
+                        raw_rows: currentInputRows,
+                        use_fixed_limits: document.getElementById("useFixedLimits").checked,
+                        fixed_min: parseFloat(document.getElementById("fixedMin").value || "80"),
+                        fixed_max: parseFloat(document.getElementById("fixedMax").value || "120"),
+                        enable_run_7: document.getElementById("enableRun7").checked,
+                        enable_trend_6: document.getElementById("enableTrend6").checked
+                    },
+                    results: currentResult
+                })
+            });
+            const res = await resp.json();
+            if (!res.success) throw new Error(res.error || "儲存失敗");
+            statusEl.textContent = `✓ 已於 ${res.created_at} 儲存 (#${res.record_id})`;
+            showAlert("已成功儲存至全實驗室共享紀錄庫！重新整理頁面即可於下方歷史紀錄查看。", false);
+        } catch (err) {
+            statusEl.textContent = "";
+            showAlert(err.message, true);
+        }
+    }
+
+    function loadSharedRecord(params, results, title) {
+        if (title) document.getElementById("analysisTitle").value = title;
+        if (params) {
+            if (Array.isArray(params.raw_rows)) currentInputRows = params.raw_rows;
+            if (params.use_fixed_limits !== undefined) document.getElementById("useFixedLimits").checked = params.use_fixed_limits;
+            if (params.fixed_min !== undefined) document.getElementById("fixedMin").value = params.fixed_min;
+            if (params.fixed_max !== undefined) document.getElementById("fixedMax").value = params.fixed_max;
+            if (params.enable_run_7 !== undefined) document.getElementById("enableRun7").checked = params.enable_run_7;
+            if (params.enable_trend_6 !== undefined) document.getElementById("enableTrend6").checked = params.enable_trend_6;
+            toggleFixedInputs();
+        }
+        if (results) {
+            currentResult = results;
+            applyCalculationResult(results);
+            showAlert(`已帶入歷史紀錄「${title}」！`, false);
+        }
+    }
+</script>
+{% endblock %}
